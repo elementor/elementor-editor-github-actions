@@ -1,0 +1,9 @@
+{
+	"name": "@elementor/slack-send-message",
+	"author": "Elementor Team",
+	"license": "GPL-3.0-or-later",
+	"private": true,
+	"scripts": {
+		"test": "bash send-message.test.sh"
+	}
+}
