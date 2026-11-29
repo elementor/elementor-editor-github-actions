@@ -77,7 +77,7 @@ assert_equals 'from a file' "$out" "text-file takes precedence over text"
 
 echo "validation"
 
-for bad in 'CHANNEL=general' 'CODE_BLOCK=yes' 'ESCAPE=1' 'MAX_LENGTH=abc' 'TEXT='; do
+for bad in 'CHANNEL=general' 'CHANNEL=@bad name' 'CHANNEL=@' 'CODE_BLOCK=yes' 'ESCAPE=1' 'MAX_LENGTH=abc' 'TEXT='; do
 	set +e
 	env DRY_RUN=true CHANNEL=C123ABC TEXT=x "$bad" bash "$SCRIPT" > /dev/null 2>&1
 	code=$?
@@ -122,6 +122,12 @@ PATH="$WORK/bin:$PATH" SLACK_TOKEN=x CHANNEL=U123ABC TEXT=hello bash "$SCRIPT"
 log="$(cat "$STUB_LOG")"
 assert_contains "$log" 'conversations.open {"users":"U123ABC"}' "opens a DM for a user ID"
 assert_contains "$log" 'chat.postMessage {"channel":"D999DM","text":"hello"}' "posts to the DM channel"
+
+: > "$STUB_LOG"
+PATH="$WORK/bin:$PATH" SLACK_TOKEN=x CHANNEL=@octo.dev TEXT=hello bash "$SCRIPT"
+log="$(cat "$STUB_LOG")"
+assert_contains "$log" 'chat.postMessage {"channel":"@octo.dev","text":"hello"}' "posts to an @username as is"
+assert_not_contains "$log" 'conversations.open' "does not open a DM for an @username"
 
 set +e
 STUB_POST_RESPONSE='{"ok":false,"error":"channel_not_found"}' PATH="$WORK/bin:$PATH" SLACK_TOKEN=x CHANNEL=C123ABC TEXT=hello bash "$SCRIPT" > "$WORK/err" 2>&1

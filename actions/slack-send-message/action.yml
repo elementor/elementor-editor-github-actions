@@ -2,14 +2,13 @@ name: Slack Send Message
 description: >-
     Posts a message to a Slack channel, or to a DM when the target is a user ID. Text can be escaped,
     truncated and wrapped in a code block, so untrusted content cannot trigger mentions or links.
-    Resolve a user ID from a GitHub login or an email with the slack-find-user action.
 
 inputs:
     slack-token:
         description: Slack bot token with chat:write (and im:write to open DMs)
         required: true
     channel:
-        description: Slack channel ID (C…, G…, D…) or user ID (U…, W…). A user ID opens a DM first
+        description: Slack channel ID (C…, G…, D…), user ID (U…, W…) or @username. A user ID opens a DM first; an @username is passed to Slack as is
         required: true
     text:
         description: Message body. Use text-file for longer content

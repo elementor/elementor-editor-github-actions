@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Posts a message to a Slack channel or, when the target is a user ID, to a DM
-# with that user. Untrusted text can be escaped, truncated and wrapped in a code
+# with that user. An @username is passed to Slack as is. Untrusted text can be escaped, truncated and wrapped in a code
 # block so that it cannot trigger mentions or links.
 
 set -euo pipefail
@@ -24,7 +24,7 @@ output() {
 	echo "$1=$2" >> "${GITHUB_OUTPUT:-/dev/null}"
 }
 
-[[ "$CHANNEL" =~ ^[CGDUW][A-Z0-9]+$ ]] || fail "channel must be a Slack channel or user ID."
+[[ "$CHANNEL" =~ ^([CGDUW][A-Z0-9]+|@[A-Za-z0-9._-]+)$ ]] || fail "channel must be a Slack channel ID, user ID or @username."
 [[ "$CODE_BLOCK" == "true" || "$CODE_BLOCK" == "false" ]] || fail "code-block must be true or false."
 [[ "$ESCAPE" == "true" || "$ESCAPE" == "false" ]] || fail "escape must be true or false."
 [[ "$DRY_RUN" == "true" || "$DRY_RUN" == "false" ]] || fail "dry-run must be true or false."

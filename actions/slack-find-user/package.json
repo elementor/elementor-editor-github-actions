@@ -1,9 +1,0 @@
-{
-	"name": "@elementor/slack-find-user",
-	"author": "Elementor Team",
-	"license": "GPL-3.0-or-later",
-	"private": true,
-	"scripts": {
-		"test": "bash find-user.test.sh"
-	}
-}
