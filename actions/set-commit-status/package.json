@@ -1,0 +1,9 @@
+{
+	"name": "@elementor/set-commit-status",
+	"author": "Elementor Team",
+	"license": "GPL-3.0-or-later",
+	"private": true,
+	"scripts": {
+		"test": "bash set-commit-status.test.sh"
+	}
+}
