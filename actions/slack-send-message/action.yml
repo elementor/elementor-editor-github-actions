@@ -1,0 +1,67 @@
+name: Slack Send Message
+description: >-
+    Posts a message to a Slack channel, or to a DM when the target is a user ID. Text can be escaped,
+    truncated and wrapped in a code block, so untrusted content cannot trigger mentions or links.
+
+inputs:
+    slack-token:
+        description: Slack bot token with chat:write (and im:write to open DMs)
+        required: true
+    channel:
+        description: Slack channel ID (C…, G…, D…), user ID (U…, W…) or @username. A user ID opens a DM first; an @username is passed to Slack as is
+        required: true
+    text:
+        description: Message body. Use text-file for longer content
+        required: false
+        default: ''
+    text-file:
+        description: Path to a file with the message body. Takes precedence over text
+        required: false
+        default: ''
+    title:
+        description: Trusted first line, posted as is (mrkdwn allowed). Never put untrusted content here
+        required: false
+        default: ''
+    code-block:
+        description: When "true", wrap the body in a code block
+        required: false
+        default: 'false'
+    escape:
+        description: When "true", escape &, < and > in the body so mentions and links are not rendered
+        required: false
+        default: 'true'
+    max-length:
+        description: Maximum body length in characters. Longer bodies are cut and end with an ellipsis
+        required: false
+        default: '3500'
+    dry-run:
+        description: When "true", print the payload and do not post it
+        required: false
+        default: 'false'
+
+outputs:
+    ts:
+        description: Timestamp of the posted message
+        value: ${{ steps.send.outputs.ts }}
+    channel:
+        description: ID of the channel the message was posted to
+        value: ${{ steps.send.outputs.channel }}
+
+runs:
+    using: composite
+    steps:
+        - name: Send Slack message
+          id: send
+          shell: bash
+          env:
+              SLACK_TOKEN: ${{ inputs.slack-token }}
+              CHANNEL: ${{ inputs.channel }}
+              TEXT: ${{ inputs.text }}
+              TEXT_FILE: ${{ inputs.text-file }}
+              TITLE: ${{ inputs.title }}
+              CODE_BLOCK: ${{ inputs.code-block }}
+              ESCAPE: ${{ inputs.escape }}
+              MAX_LENGTH: ${{ inputs.max-length }}
+              DRY_RUN: ${{ inputs.dry-run }}
+              ACTION_PATH: ${{ github.action_path }}
+          run: bash "$ACTION_PATH/send-message.sh"

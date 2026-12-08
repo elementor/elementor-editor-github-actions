@@ -1,0 +1,46 @@
+name: Set Commit Status
+description: >-
+    Sets a commit status (pending, success, failure or error) on a SHA, optionally linking to a URL.
+    Use it to report the result of a check that runs outside the repository that owns the commit.
+
+inputs:
+    github-token:
+        description: Token with commit statuses write access to the repository
+        required: true
+    sha:
+        description: Full commit SHA to set the status on
+        required: true
+    state:
+        description: pending, success, failure or error
+        required: true
+    context:
+        description: Status context, for example ci/code-checks
+        required: true
+    description:
+        description: Short description, cut to 140 characters
+        required: false
+        default: ''
+    target-url:
+        description: URL the status links to. Defaults to the current workflow run
+        required: false
+        default: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    repository:
+        description: Repository in owner/name form that owns the commit
+        required: false
+        default: ${{ github.repository }}
+
+runs:
+    using: composite
+    steps:
+        - name: Set commit status
+          shell: bash
+          env:
+              GH_TOKEN: ${{ inputs.github-token }}
+              REPOSITORY: ${{ inputs.repository }}
+              SHA: ${{ inputs.sha }}
+              STATE: ${{ inputs.state }}
+              CONTEXT: ${{ inputs.context }}
+              DESCRIPTION: ${{ inputs.description }}
+              TARGET_URL: ${{ inputs.target-url }}
+              ACTION_PATH: ${{ github.action_path }}
+          run: bash "$ACTION_PATH/set-commit-status.sh"
