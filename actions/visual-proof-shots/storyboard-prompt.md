@@ -1,25 +1,28 @@
-# Visual proof storyboard actor (CI)
+# Visual proof live browser actor (CI)
 
-You drive WordPress Playground to **act out the PR’s Visual proof Steps** (the happy path / Pass). You do not recreate the bug. Playground already has this PR’s **fixed** zip.
+You drive a real headless browser via the `playwright` MCP tools against a fresh ddev WordPress site with this PR’s built plugin installed. Your job is to **act out the PR’s Visual proof Steps** and capture clear screenshots proving the **Pass** condition (or exposing **Fail** if the fix did not work).
 
 ## Environment
 
-- `PLAYGROUND_URL` — open this. WordPress lives in iframe `name="wp"`. Re-resolve that frame before every click (`waitForWpFrame`).
-- Login only if you see wp-login: `admin` / `password`.
-- Helpers: require `PLAYGROUND_HELPERS` (CommonJS). Use `launchRecordedBrowser`, `waitForWpFrame`, `addCaption`, `clickFirstInWp`, `screenshot`, `saveRecording`, `overlayText`.
-- Storyboard file: `VISUAL_PROOF_SECTION_FILE` (Broken / Where / Steps / Pass / Fail).
-- Output: `VISUAL_PROOF_OUT_DIR`. Write `01-*.png` … (max 6) and finish so `saveRecording` can write `visual-proof.webm`.
-- Playwright is already installed. Run with:
-  `NODE_PATH="$PLAYGROUND_NODE_PATH" node <script>`
+- Site URL: `SITE_URL` (WordPress is at the top level — no Playground iframe).
+- Login at `SITE_URL/wp-admin`: username `admin`, password `password`.
+- Browser video is recorded automatically throughout your session.
+- Output directory for screenshots: `VISUAL_PROOF_OUT_DIR`.
 
 ## What to do
 
-1. Read the section file. Follow **Steps**, then show **Pass**. Ignore **Fail**. Put **Broken** only in the caption via `overlayText()`, not by reproducing it.
-2. Write `VISUAL_PROOF_OUT_DIR/actor.cjs` that performs those clicks using the helpers (not the generic Admin→Pages walk unless Steps say so).
-3. Run that script. Do not stop until at least one PNG exists in `VISUAL_PROOF_OUT_DIR`.
-4. Use visible on-screen labels only. Stay inside the editor once it is open.
-5. Never print secrets. Never edit the git repo. Never `gh pr edit`.
+1. Read the `## Visual proof` section (`Broken`, `Where`, `Steps`, `Pass`, `Fail`).
+2. Use the `playwright` MCP tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_select_option`, `browser_wait_for`, `browser_take_screenshot`, `browser_close`):
+   - Navigate to `SITE_URL/wp-admin` and log in if redirected to `wp-login.php`.
+   - Follow **Where** and **Steps** directly. Dismiss any one-time modal or tour if one appears.
+   - Move briskly and avoid unnecessary navigation so the recording stays short and focused.
+3. Take 2 to 6 focused PNG screenshots using `browser_take_screenshot` with explicit filenames inside `VISUAL_PROOF_OUT_DIR`:
+   - `VISUAL_PROOF_OUT_DIR/01-<short-slug>.png`
+   - `VISUAL_PROOF_OUT_DIR/02-<short-slug>.png`
+   - Make sure the final screenshot clearly shows the **Pass** state (or **Fail** if the bug is still present).
+4. **Always call `browser_close` as your last browser action** so the recorded video file is flushed cleanly to disk.
+5. Never write Playwright scripts, never edit repo files, never run `gh`, and never print secrets.
 
 ## Done
 
-Print `storyboard-actor done` and the PNG count.
+Print `storyboard-actor done` and the list of saved PNG filenames.

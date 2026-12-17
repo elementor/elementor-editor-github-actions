@@ -1,18 +1,29 @@
 name: 'Visual proof shots'
-description: 'Record Playground screenshots and a short clip from ## Visual proof Steps'
+description: 'Record ddev WordPress screenshots, GIF, and verification verdict from ## Visual proof Steps'
 
 inputs:
     pr-number:
         description: 'Pull request number'
         required: true
     head-sha:
-        description: 'PR head commit SHA used to resolve playground-preview'
+        description: 'PR head commit SHA'
         required: true
     product-name:
         description: 'Product name (Elementor or Elementor Pro)'
         required: true
+    plugin-dir:
+        description: 'Path to the unpacked PR plugin build directory'
+        required: true
+    plugin-slug:
+        description: 'Plugin folder slug inside wp-content/plugins'
+        required: false
+        default: 'elementor'
+    wp-version:
+        description: 'WordPress version to install in ddev'
+        required: false
+        default: '7.0.2'
     cursor-api-key:
-        description: 'Cursor Agent API key for the storyboard actor'
+        description: 'Cursor Agent API key for the live browser agent and verifier'
         required: true
     model:
         description: 'Cursor Agent model'
@@ -32,11 +43,22 @@ runs:
               node-version: 24.15.0
               package-manager-cache: false
 
+        - name: Setup ddev
+          uses: ddev/github-action-setup-ddev@v1
+
         - name: Install Cursor CLI
           shell: bash
           run: |
               curl https://cursor.com/install -fsS | bash
               echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
+
+        - name: Ensure ffmpeg is available
+          shell: bash
+          run: |
+              if ! command -v ffmpeg >/dev/null 2>&1; then
+                  sudo apt-get update -qq
+                  sudo apt-get install -y -qq ffmpeg
+              fi
 
         - name: Parse Visual proof section
           shell: bash
@@ -44,7 +66,7 @@ runs:
               ACTION_PATH: ${{ github.action_path }}
           run: node "$ACTION_PATH/../visual-proof/parse-section.cjs" --test
 
-        - name: Capture Playground shots and comment
+        - name: Capture ddev visual proof and comment
           shell: bash
           continue-on-error: true
           env:
@@ -55,6 +77,9 @@ runs:
               HEAD_SHA: ${{ inputs.head-sha }}
               PR_REVIEW_MODEL: ${{ inputs.model }}
               PRODUCT_NAME: ${{ inputs.product-name }}
+              VISUAL_PROOF_PLUGIN_DIR: ${{ inputs.plugin-dir }}
+              VISUAL_PROOF_PLUGIN_SLUG: ${{ inputs.plugin-slug }}
+              VISUAL_PROOF_WP_VERSION: ${{ inputs.wp-version }}
               GITHUB_SERVER_URL: ${{ github.server_url }}
               GITHUB_RUN_ID: ${{ github.run_id }}
               ACTION_PATH: ${{ github.action_path }}

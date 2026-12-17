@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${GITHUB_WORKSPACE:-$(pwd)}"
 OUT_DIR="${VISUAL_PROOF_OUT_DIR:-${REPO_ROOT}/visual-proof-shots}"
+DDEV_PROJECT_DIR="${DDEV_PROJECT_DIR:-/tmp/ddev-visual-proof}"
+SITE_URL="https://visual-proof.ddev.site"
 
 log() {
 	echo "[visual-proof] $*"
@@ -21,10 +23,19 @@ require_env() {
 	fi
 }
 
+cleanup() {
+	if [[ -d "$DDEV_PROJECT_DIR" ]] && command -v ddev >/dev/null 2>&1; then
+		log "step=cleanup tearing down ddev project"
+		( cd "$DDEV_PROJECT_DIR" && ddev delete -Oy visual-proof >/dev/null 2>&1 ) || true
+	fi
+}
+trap cleanup EXIT
+
 require_env GH_TOKEN
 require_env GITHUB_REPOSITORY
 require_env PR_NUMBER
 require_env HEAD_SHA
+require_env VISUAL_PROOF_PLUGIN_DIR
 
 parse_visual_proof_section() {
 	gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body | node -e '
@@ -43,8 +54,6 @@ log "step=start PR_NUMBER=${PR_NUMBER} HEAD_SHA=${HEAD_SHA} GITHUB_REPOSITORY=${
 log "step=parse-section about to read PR body via gh|node"
 DECISION=$(parse_visual_proof_section)
 
-# Author job runs in parallel on opened / ready_for_review. Wait for it to
-# write ## Visual proof before skipping capture as missing-section.
 if [[ "$(echo "$DECISION" | jq -r .reason)" == "missing-section" ]]; then
 	log "step=wait-author polling PR body for Visual proof (up to 4 minutes)"
 	for _ in 1 2 3 4 5 6 7 8; do
@@ -71,64 +80,54 @@ if [[ "$CAPTURE" != "true" ]]; then
 	exit 0
 fi
 
-log "step=resolve-deployment about to list playground-preview deployments for ${HEAD_SHA}"
-DEPLOYMENT_ID=$(
-	gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=playground-preview&sha=${HEAD_SHA}&per_page=5" \
-		--jq '.[0].id // empty'
-)
-
-if [[ -z "${DEPLOYMENT_ID}" ]]; then
-	err "step=resolve-deployment deployment_id=empty"
-	err "No playground-preview deployment for ${HEAD_SHA}"
-	exit 1
+if [[ ! -d "$VISUAL_PROOF_PLUGIN_DIR" ]]; then
+	if [[ -d "${REPO_ROOT}/${VISUAL_PROOF_PLUGIN_DIR}" ]]; then
+		VISUAL_PROOF_PLUGIN_DIR="${REPO_ROOT}/${VISUAL_PROOF_PLUGIN_DIR}"
+	else
+		err "step=plugin-dir directory not found: ${VISUAL_PROOF_PLUGIN_DIR}"
+		exit 1
+	fi
 fi
-
-log "step=resolve-deployment deployment_id=${DEPLOYMENT_ID}"
-
-log "step=resolve-url about to list success statuses for deployment ${DEPLOYMENT_ID}"
-PLAYGROUND_URL=$(
-	gh api "repos/${GITHUB_REPOSITORY}/deployments/${DEPLOYMENT_ID}/statuses" \
-		--jq '[.[] | select(.state == "success" and .environment_url != null and .environment_url != "")][0].environment_url // empty'
-)
-
-if [[ -z "$PLAYGROUND_URL" ]]; then
-	err "step=resolve-url PLAYGROUND_URL=empty"
-	err "playground-preview deployment ${DEPLOYMENT_ID} has no success environment_url"
-	exit 1
-fi
-
-log "step=resolve-url PLAYGROUND_URL=${PLAYGROUND_URL}"
+VISUAL_PROOF_PLUGIN_DIR="$(cd "$VISUAL_PROOF_PLUGIN_DIR" && pwd)"
 
 mkdir -p "$OUT_DIR"
 printf '%s' "$OVERLAY" > "${OUT_DIR}/overlay.txt"
 echo "$DECISION" | jq -r '.section // empty' > "${OUT_DIR}/section.md"
-export PLAYGROUND_URL
+
+export VISUAL_PROOF_PLUGIN_DIR
+export DDEV_PROJECT_DIR
+export SITE_URL
 export VISUAL_PROOF_OUT_DIR="$OUT_DIR"
 export VISUAL_PROOF_BROKEN="$BROKEN"
 export VISUAL_PROOF_OVERLAY_FILE="${OUT_DIR}/overlay.txt"
 export VISUAL_PROOF_SECTION_FILE="${OUT_DIR}/section.md"
-export VISUAL_PROOF_SOURCE="fallback"
 
 png_count() {
 	find "$OUT_DIR" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l | tr -d ' '
 }
 
-cd "$SCRIPT_DIR"
-PLAYWRIGHT_DIR="${SCRIPT_DIR}/.npm-playwright"
-rm -rf "$PLAYWRIGHT_DIR"
-mkdir -p "$PLAYWRIGHT_DIR"
-printf '%s\n' '{"private":true}' > "${PLAYWRIGHT_DIR}/package.json"
-log "step=npm-install about to install playwright in ${PLAYWRIGHT_DIR}"
-if ! ( cd "$PLAYWRIGHT_DIR" && npm install --no-package-lock --no-fund --loglevel error playwright@1.55.1 ); then
+log "step=ddev-up starting ddev WordPress site"
+if ! bash "${SCRIPT_DIR}/ddev-up.sh"; then
+	err "step=ddev-up failed"
+	exit 1
+fi
+log "step=ddev-up ok url=${SITE_URL}"
+
+MCP_DIR="${SCRIPT_DIR}/.npm-playwright-mcp"
+rm -rf "$MCP_DIR"
+mkdir -p "$MCP_DIR"
+printf '%s\n' '{"private":true}' > "${MCP_DIR}/package.json"
+log "step=npm-install installing @playwright/mcp in ${MCP_DIR}"
+if ! ( cd "$MCP_DIR" && npm install --no-package-lock --no-fund --loglevel error @playwright/mcp@latest ); then
 	err "step=npm-install failed"
 	exit 1
 fi
 log "step=npm-install ok"
 
-export PLAYGROUND_NODE_PATH="${PLAYWRIGHT_DIR}/node_modules"
+export PLAYWRIGHT_MCP_BIN="${MCP_DIR}/node_modules/.bin/playwright-mcp"
 
-log "step=playwright-install about to run playwright install chromium"
-if ! "${PLAYGROUND_NODE_PATH}/.bin/playwright" install chromium; then
+log "step=playwright-install installing chromium"
+if ! ( cd "$MCP_DIR" && npx playwright install chromium ); then
 	err "step=playwright-install failed"
 	exit 1
 fi
@@ -136,37 +135,62 @@ log "step=playwright-install ok"
 
 cd "$REPO_ROOT"
 
-if [[ -n "${CURSOR_API_KEY:-}" ]]; then
-	log "step=actor about to run act.sh"
-	if bash "${SCRIPT_DIR}/act.sh"; then
-		export VISUAL_PROOF_SOURCE="actor"
-		log "step=actor ok png_count=$(png_count)"
-	else
-		err "step=actor failed; falling back to generic walk"
-	fi
-else
-	log "step=actor skipped (CURSOR_API_KEY empty)"
+if [[ -z "${CURSOR_API_KEY:-}" ]]; then
+	err "step=actor CURSOR_API_KEY is required"
+	exit 1
 fi
 
-if [[ "$(png_count)" -eq 0 ]]; then
-	log "step=capture about to run capture.cjs OUT_DIR=${OUT_DIR}"
-	if ! NODE_PATH="${PLAYGROUND_NODE_PATH}" node "${SCRIPT_DIR}/capture.cjs"; then
-		err "step=capture failed"
+log "step=actor running live browser agent via Playwright MCP"
+if ! bash "${SCRIPT_DIR}/act.sh"; then
+	err "step=actor failed png_count=$(png_count)"
+	if [[ "$(png_count)" -eq 0 ]]; then
 		exit 1
 	fi
-	export VISUAL_PROOF_SOURCE="fallback"
-	log "step=capture ok"
 fi
+log "step=actor done png_count=$(png_count)"
 
-if command -v ffmpeg >/dev/null 2>&1 && [[ -f "${OUT_DIR}/visual-proof.webm" ]]; then
-	log "step=ffmpeg about to transcode visual-proof.webm to mp4"
-	if ffmpeg -y -i "${OUT_DIR}/visual-proof.webm" -an -c:v libx264 -pix_fmt yuv420p "${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1; then
-		log "step=ffmpeg ok"
-	else
-		err "step=ffmpeg failed (keeping webm)"
+RAW_VIDEO=$(find "${OUT_DIR}/video-raw" -type f -name '*.webm' -printf '%s %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- || true)
+if [[ -n "$RAW_VIDEO" && -f "$RAW_VIDEO" ]]; then
+	cp "$RAW_VIDEO" "${OUT_DIR}/visual-proof-raw.webm"
+	log "step=video found raw recording $(basename "$RAW_VIDEO")"
+	if command -v ffmpeg >/dev/null 2>&1; then
+		log "step=ffmpeg trimming frozen frames to visual-proof.mp4"
+		if ffmpeg -y -i "${OUT_DIR}/visual-proof-raw.webm" \
+			-vf "mpdecimate=hi=64*12:lo=64*5:frac=0.33,setpts=N/FRAME_RATE/TB" \
+			-an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
+			"${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1; then
+			log "step=ffmpeg mp4 ok"
+		else
+			err "step=ffmpeg trim failed; falling back to plain transcode"
+			ffmpeg -y -i "${OUT_DIR}/visual-proof-raw.webm" \
+				-an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
+				"${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1 || true
+		fi
+
+		if [[ -f "${OUT_DIR}/visual-proof.mp4" ]]; then
+			log "step=ffmpeg generating inline visual-proof.gif"
+			PALETTE=$(mktemp /tmp/vp-palette-XXXXXX.png)
+			if ffmpeg -y -t 25 -i "${OUT_DIR}/visual-proof.mp4" \
+				-vf "fps=6,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
+				"$PALETTE" >/dev/null 2>&1 && \
+				ffmpeg -y -t 25 -i "${OUT_DIR}/visual-proof.mp4" -i "$PALETTE" \
+				-lavfi "fps=6,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
+				"${OUT_DIR}/visual-proof.gif" >/dev/null 2>&1; then
+				log "step=ffmpeg gif ok"
+			else
+				err "step=ffmpeg gif failed (continuing without gif)"
+			fi
+			rm -f "$PALETTE"
+		fi
 	fi
+else
+	log "step=video no raw webm found in ${OUT_DIR}/video-raw"
 fi
 
+log "step=judge verifying screenshots against Pass/Fail"
+bash "${SCRIPT_DIR}/judge.sh" || true
+
+export VISUAL_PROOF_SOURCE="actor"
 export GITHUB_SERVER_URL="${GITHUB_SERVER_URL:-https://github.com}"
 export GITHUB_RUN_ID="${GITHUB_RUN_ID:-0}"
 log "step=post-comment about to run post-comment.sh GITHUB_RUN_ID=${GITHUB_RUN_ID}"

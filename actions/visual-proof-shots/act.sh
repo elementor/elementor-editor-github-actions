@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# WARNING: This script runs an unsandboxed Cursor Agent (storyboard actor) that
-# has full write access to the calling repo's checkout and executes code from the
-# PR branch. Only use with same-repo PRs (fork PRs are blocked by the workflow).
+# WARNING: This script runs an unsandboxed Cursor Agent driving a live headless
+# browser via @playwright/mcp against the PR's ddev WordPress site. Only use
+# with same-repo PRs (fork PRs are blocked by the workflow).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="${GITHUB_WORKSPACE:-$(pwd)}"
-OUT_DIR="${VISUAL_PROOF_OUT_DIR:-${REPO_ROOT}/visual-proof-shots}"
+OUT_DIR="${VISUAL_PROOF_OUT_DIR:-visual-proof-shots}"
 
 log() {
 	echo "[visual-proof:actor] $*"
@@ -30,10 +29,10 @@ require_env() {
 }
 
 require_env CURSOR_API_KEY
-require_env PLAYGROUND_URL
+require_env SITE_URL
 require_env VISUAL_PROOF_SECTION_FILE
 require_env VISUAL_PROOF_OUT_DIR
-require_env PLAYGROUND_NODE_PATH
+require_env PLAYWRIGHT_MCP_BIN
 
 if [[ ! -f "$VISUAL_PROOF_SECTION_FILE" ]]; then
 	err "section file missing: ${VISUAL_PROOF_SECTION_FILE}"
@@ -46,39 +45,79 @@ if [[ ! -f "$PROMPT_FILE" ]]; then
 	exit 1
 fi
 
+VIDEO_RAW_DIR="${OUT_DIR}/video-raw"
+AGENT_WS="${OUT_DIR}/agent-workspace"
+MCP_CONFIG_FILE="${OUT_DIR}/playwright-mcp-config.json"
+
+rm -rf "$VIDEO_RAW_DIR" "$AGENT_WS"
+mkdir -p "$VIDEO_RAW_DIR" "${AGENT_WS}/.cursor"
+
+jq -n \
+	--arg out_dir "$OUT_DIR" \
+	--arg video_dir "$VIDEO_RAW_DIR" \
+	'{
+		browser: {
+			browserName: "chromium",
+			isolated: true,
+			launchOptions: { headless: true },
+			contextOptions: {
+				viewport: { width: 1440, height: 900 },
+				ignoreHTTPSErrors: true,
+				recordVideo: {
+					dir: $video_dir,
+					size: { width: 1440, height: 900 }
+				}
+			}
+		},
+		outputDir: $out_dir,
+		allowUnrestrictedFileAccess: true,
+		timeouts: {
+			action: 15000,
+			navigation: 60000
+		}
+	}' > "$MCP_CONFIG_FILE"
+
+jq -n \
+	--arg bin "$PLAYWRIGHT_MCP_BIN" \
+	--arg cfg "$MCP_CONFIG_FILE" \
+	'{
+		mcpServers: {
+			playwright: {
+				command: $bin,
+				args: ["--config", $cfg]
+			}
+		}
+	}' > "${AGENT_WS}/.cursor/mcp.json"
+
 PROMPT=$(cat "$PROMPT_FILE")
 SECTION=$(cat "$VISUAL_PROOF_SECTION_FILE")
 MODEL="${PR_REVIEW_MODEL:-}"
 
 DYNAMIC_CONTEXT=$(cat << EOF
 ## Runtime
-- PLAYGROUND_URL: ${PLAYGROUND_URL}
-- PLAYGROUND_HELPERS: ${SCRIPT_DIR}/playground.cjs
-- PLAYGROUND_NODE_PATH: ${PLAYGROUND_NODE_PATH}
+- SITE_URL: ${SITE_URL}
+- WP_ADMIN_URL: ${SITE_URL}/wp-admin
+- Login credentials: username \`admin\`, password \`password\`
 - VISUAL_PROOF_OUT_DIR: ${OUT_DIR}
-- VISUAL_PROOF_SECTION_FILE: ${VISUAL_PROOF_SECTION_FILE}
-- VISUAL_PROOF_OVERLAY_FILE: ${VISUAL_PROOF_OVERLAY_FILE:-}
 
 ## Visual proof section
 ${SECTION}
 EOF
 )
 
-log "step=cursor-agent storyboard actor model=${MODEL:-default}"
-cd "$REPO_ROOT"
-export PLAYGROUND_HELPERS="${SCRIPT_DIR}/playground.cjs"
+log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_URL}"
 
 set +e
 if [[ -n "$MODEL" ]]; then
-	timeout 600 cursor-agent --force --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 480 cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 else
-	timeout 600 cursor-agent --force --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 480 cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 fi
 AGENT_EXIT=$?
 set -e
 
 if [[ "$AGENT_EXIT" -eq 124 ]]; then
-	err "step=cursor-agent timed out after 10 minutes"
+	err "step=cursor-agent timed out after 8 minutes"
 	exit 1
 fi
 if [[ "$AGENT_EXIT" -ne 0 ]]; then
@@ -86,18 +125,10 @@ if [[ "$AGENT_EXIT" -ne 0 ]]; then
 	exit "$AGENT_EXIT"
 fi
 
-if [[ "$(png_count)" -eq 0 && -f "${OUT_DIR}/actor.cjs" ]]; then
-	log "step=run-actor.cjs"
-	if ! NODE_PATH="${PLAYGROUND_NODE_PATH}" node "${OUT_DIR}/actor.cjs"; then
-		err "step=run-actor.cjs failed"
-		exit 1
-	fi
-fi
-
 COUNT="$(png_count)"
 log "step=verify png_count=${COUNT}"
 if [[ "$COUNT" -eq 0 ]]; then
-	err "storyboard actor produced no PNGs"
+	err "live browser actor produced no PNGs"
 	exit 1
 fi
 

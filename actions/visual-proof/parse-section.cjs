@@ -78,12 +78,55 @@ function buildOverlayCaption(section) {
 	return text.length > max ? text.slice(0, max - 1) + '…' : text;
 }
 
+const ALLOWED_SETUP_PREFIXES = [
+	'wp elementor experiments activate ',
+	'wp post create ',
+	'wp option update ',
+	'wp option add ',
+	'wp plugin activate ',
+];
+
+const FORBIDDEN_SHELL_CHARS = /[;&|`$<>\\\r\n]/;
+
+function validateSetupCommand(command) {
+	if ('string' !== typeof command) {
+		return false;
+	}
+
+	const trimmed = command.trim();
+	if (!trimmed || FORBIDDEN_SHELL_CHARS.test(trimmed)) {
+		return false;
+	}
+
+	return ALLOWED_SETUP_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+}
+
+function extractSetupCommands(section) {
+	const raw = extractLabeledField(section, 'Setup');
+	if (!raw) {
+		return [];
+	}
+
+	return raw
+		.split('\n')
+		.map((line) =>
+			line
+				.trim()
+				.replace(/^[-*]\s+/, '')
+				.replace(/^`+|`+$/g, '')
+				.trim(),
+		)
+		.filter((cmd) => validateSetupCommand(cmd));
+}
+
 module.exports = {
 	extractVisualProofSection,
 	shouldCaptureVisualProof,
 	extractBrokenCaption,
 	extractLabeledField,
 	buildOverlayCaption,
+	validateSetupCommand,
+	extractSetupCommands,
 };
 
 if (require.main === module && '--test' === process.argv[2]) {
@@ -124,6 +167,36 @@ if (require.main === module && '--test' === process.argv[2]) {
 		'## 1. Problem',
 	].join('\n');
 	assert.ok(!extractVisualProofSection(withGitstream).includes('Problem'));
+
+	assert.equal(
+		validateSetupCommand('wp elementor experiments activate atomic_menu'),
+		true,
+	);
+	assert.equal(
+		validateSetupCommand('wp post create --post_type=page --post_title=Test'),
+		true,
+	);
+	assert.equal(
+		validateSetupCommand('wp elementor experiments activate foo; rm -rf /'),
+		false,
+	);
+	assert.equal(
+		validateSetupCommand('wp eval "system(\'id\');"'),
+		false,
+	);
+
+	const withSetup = [
+		'**Broken:** Menu handle misaligned.',
+		'**Setup:**',
+		'- `wp elementor experiments activate atomic_menu`',
+		'- `wp post create --post_type=page --post_status=publish --post_title=MenuTest`',
+		'- `wp eval "evil()"`',
+		'**Where:** Editor',
+	].join('\n');
+	assert.deepEqual(extractSetupCommands(withSetup), [
+		'wp elementor experiments activate atomic_menu',
+		'wp post create --post_type=page --post_status=publish --post_title=MenuTest',
+	]);
 
 	console.log('visual-proof parse tests passed');
 }

@@ -33,6 +33,14 @@ inputs:
         description: 'Optional path to examples markdown in the caller workspace'
         required: false
         default: ''
+    jira-api-email:
+        description: 'Optional Jira API email for fetching ticket context'
+        required: false
+        default: ''
+    jira-api-token:
+        description: 'Optional Jira API token for fetching ticket context'
+        required: false
+        default: ''
 
 runs:
     using: composite
@@ -63,5 +71,7 @@ runs:
               PRODUCT_NAME: ${{ inputs.product-name }}
               VISUAL_PROOF_SKILL_FILE: ${{ inputs.skill-file }}
               VISUAL_PROOF_EXAMPLES_FILE: ${{ inputs.examples-file }}
+              JIRA_API_EMAIL: ${{ inputs.jira-api-email }}
+              JIRA_API_TOKEN: ${{ inputs.jira-api-token }}
               ACTION_PATH: ${{ github.action_path }}
           run: bash "$ACTION_PATH/author.sh"
