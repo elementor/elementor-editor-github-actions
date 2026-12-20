@@ -70,7 +70,6 @@ jq -n \
 			}
 		},
 		outputDir: $out_dir,
-		allowUnrestrictedFileAccess: true,
 		timeouts: {
 			action: 15000,
 			navigation: 60000
@@ -109,9 +108,9 @@ log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_UR
 
 set +e
 if [[ -n "$MODEL" ]]; then
-	timeout 480 cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 else
-	timeout 480 cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 fi
 AGENT_EXIT=$?
 set -e

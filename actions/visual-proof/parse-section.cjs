@@ -78,15 +78,17 @@ function buildOverlayCaption(section) {
 	return text.length > max ? text.slice(0, max - 1) + '…' : text;
 }
 
-const ALLOWED_SETUP_PREFIXES = [
-	'wp elementor experiments activate ',
-	'wp post create ',
-	'wp option update ',
-	'wp option add ',
-	'wp plugin activate ',
-];
+const FORBIDDEN_SHELL_CHARS = /[;&|`$<>\\\r\n'"()]/;
 
-const FORBIDDEN_SHELL_CHARS = /[;&|`$<>\\\r\n]/;
+const FORBIDDEN_WP_GLOBAL_FLAGS =
+	/(?:^|\s)--(?:exec|require|ssh|http|path|url|user|allow-root|context|skip-plugins|skip-themes|skip-packages)(?:=|\s|$)/i;
+
+const ALLOWED_SETUP_PATTERNS = [
+	/^wp elementor experiments activate [a-z0-9_,-]+$/,
+	/^wp plugin activate [a-z0-9_-]+$/,
+	/^wp option (?:update|add) [a-z0-9_:-]+ [a-zA-Z0-9_.,:/@-]+$/,
+	/^wp post create(?:\s+--(?:post_type|post_status|post_title|post_name)=[a-zA-Z0-9_.-]+)+$/,
+];
 
 function validateSetupCommand(command) {
 	if ('string' !== typeof command) {
@@ -94,11 +96,15 @@ function validateSetupCommand(command) {
 	}
 
 	const trimmed = command.trim();
-	if (!trimmed || FORBIDDEN_SHELL_CHARS.test(trimmed)) {
+	if (
+		!trimmed ||
+		FORBIDDEN_SHELL_CHARS.test(trimmed) ||
+		FORBIDDEN_WP_GLOBAL_FLAGS.test(trimmed)
+	) {
 		return false;
 	}
 
-	return ALLOWED_SETUP_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+	return ALLOWED_SETUP_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
 function extractSetupCommands(section) {
@@ -183,6 +189,26 @@ if (require.main === module && '--test' === process.argv[2]) {
 	assert.equal(
 		validateSetupCommand('wp eval "system(\'id\');"'),
 		false,
+	);
+	assert.equal(
+		validateSetupCommand("wp option update x y --exec=system('id')"),
+		false,
+	);
+	assert.equal(
+		validateSetupCommand('wp option update x y --require=/tmp/p.php'),
+		false,
+	);
+	assert.equal(
+		validateSetupCommand('wp plugin activate foo --ssh=attacker@host'),
+		false,
+	);
+	assert.equal(
+		validateSetupCommand('wp post create /etc/passwd --post_type=page'),
+		false,
+	);
+	assert.equal(
+		validateSetupCommand('wp option update elementor_foo bar'),
+		true,
 	);
 
 	const withSetup = [

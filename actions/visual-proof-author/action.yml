@@ -41,6 +41,10 @@ inputs:
         description: 'Optional Jira API token for fetching ticket context'
         required: false
         default: ''
+    jira-project-keys:
+        description: 'Comma-separated allowlist of Jira project keys to fetch'
+        required: false
+        default: 'ED'
 
 runs:
     using: composite
@@ -73,5 +77,6 @@ runs:
               VISUAL_PROOF_EXAMPLES_FILE: ${{ inputs.examples-file }}
               JIRA_API_EMAIL: ${{ inputs.jira-api-email }}
               JIRA_API_TOKEN: ${{ inputs.jira-api-token }}
+              JIRA_PROJECT_KEYS: ${{ inputs.jira-project-keys }}
               ACTION_PATH: ${{ github.action_path }}
           run: bash "$ACTION_PATH/author.sh"

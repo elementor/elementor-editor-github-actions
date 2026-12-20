@@ -50,16 +50,12 @@ fi
 PROMPT_FILE="${SCRIPT_DIR}/author-prompt.md"
 if [[ -n "${VISUAL_PROOF_SKILL_FILE:-}" && -f "$VISUAL_PROOF_SKILL_FILE" ]]; then
 	SKILL_FILE="$VISUAL_PROOF_SKILL_FILE"
-elif [[ -f "${REPO_ROOT}/.cursor/skills/visual-proof/SKILL.md" ]]; then
-	SKILL_FILE="${REPO_ROOT}/.cursor/skills/visual-proof/SKILL.md"
 else
 	SKILL_FILE="${SCRIPT_DIR}/skill.md"
 fi
 
 if [[ -n "${VISUAL_PROOF_EXAMPLES_FILE:-}" && -f "$VISUAL_PROOF_EXAMPLES_FILE" ]]; then
 	EXAMPLES_FILE="$VISUAL_PROOF_EXAMPLES_FILE"
-elif [[ -f "${REPO_ROOT}/.cursor/skills/visual-proof/examples.md" ]]; then
-	EXAMPLES_FILE="${REPO_ROOT}/.cursor/skills/visual-proof/examples.md"
 else
 	EXAMPLES_FILE="${SCRIPT_DIR}/examples.md"
 fi
@@ -77,20 +73,34 @@ if [[ -f "$EXAMPLES_FILE" ]]; then
 fi
 
 PR_META=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body,headRefName,labels 2>/dev/null || echo '{}')
-JIRA_KEY=$(printf '%s' "$PR_META" | jq -r '[.title, .headRefName, .body] | join(" ")' | grep -oE '[A-Z]{2,10}-[0-9]+' | head -1 || true)
+JIRA_PROJECT_REGEX=$(printf '%s' "${JIRA_PROJECT_KEYS:-ED}" | tr -cd 'A-Za-z0-9,' | sed 's/,/|/g')
+JIRA_KEY=""
+if [[ -n "$JIRA_PROJECT_REGEX" ]]; then
+	JIRA_KEY=$(printf '%s' "$PR_META" | jq -r '[.title, .headRefName, .body] | join(" ")' | grep -oE "\b(${JIRA_PROJECT_REGEX})-[0-9]+\b" | head -1 || true)
+fi
 
 JIRA_CONTEXT="Unavailable"
 if [[ -n "$JIRA_KEY" && -n "${JIRA_API_EMAIL:-}" && -n "${JIRA_API_TOKEN:-}" ]]; then
 	log "step=jira fetching ${JIRA_KEY}"
 	JIRA_RAW=$(curl -fsS --max-time 15 -u "${JIRA_API_EMAIL}:${JIRA_API_TOKEN}" \
 		-H 'Accept: application/json' \
-		"https://elementor.atlassian.net/rest/api/3/issue/${JIRA_KEY}?fields=summary,description,issuetype" 2>/dev/null || true)
+		"https://elementor.atlassian.net/rest/api/3/issue/${JIRA_KEY}?fields=summary,description,issuetype,security,labels" 2>/dev/null || true)
 	if [[ -n "$JIRA_RAW" ]]; then
 		JIRA_CONTEXT=$(printf '%s' "$JIRA_RAW" | node -e '
 		const fs = require("fs");
 		const data = JSON.parse(fs.readFileSync(0, "utf8"));
 		const fields = data.fields || {};
 		const type = fields.issuetype ? fields.issuetype.name : "";
+		const labels = Array.isArray(fields.labels) ? fields.labels : [];
+		const restrictedRe = /security|cve|vuln|appsec|private/i;
+		const isRestricted =
+			Boolean(fields.security) ||
+			restrictedRe.test(type) ||
+			labels.some((l) => restrictedRe.test(String(l)));
+		if (isRestricted) {
+			process.stdout.write("Unavailable (restricted issue)");
+			process.exit(0);
+		}
 		const summary = fields.summary || "";
 		const extractText = (node) => {
 			if (!node) return "";
@@ -106,6 +116,7 @@ if [[ -n "$JIRA_KEY" && -n "${JIRA_API_EMAIL:-}" && -n "${JIRA_API_TOKEN:-}" ]];
 		' 2>/dev/null || echo "Unavailable")
 	fi
 fi
+unset JIRA_API_EMAIL JIRA_API_TOKEN
 
 cd "$REPO_ROOT"
 
@@ -145,9 +156,9 @@ log "step=cursor-agent about to author Visual proof model=${MODEL:-default}"
 
 set +e
 if [[ -n "$MODEL" ]]; then
-	timeout 300 cursor-agent --force --trust --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 300 env -u JIRA_API_EMAIL -u JIRA_API_TOKEN cursor-agent --force --trust --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 else
-	timeout 300 cursor-agent --force --trust --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	timeout 300 env -u JIRA_API_EMAIL -u JIRA_API_TOKEN cursor-agent --force --trust --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
 fi
 AGENT_EXIT=$?
 set -e

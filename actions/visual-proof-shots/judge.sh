@@ -56,9 +56,9 @@ log "step=cursor-agent verifying screenshots model=${MODEL:-default}"
 RAW_OUT=$(mktemp)
 set +e
 if [[ -n "$MODEL" ]]; then
-	timeout 180 cursor-agent --force --trust --workspace "$OUT_DIR" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
+	timeout 180 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --mode=plan --trust --workspace "$OUT_DIR" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
 else
-	timeout 180 cursor-agent --force --trust --workspace "$OUT_DIR" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
+	timeout 180 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --mode=plan --trust --workspace "$OUT_DIR" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
 fi
 EXIT_CODE=$?
 set -e

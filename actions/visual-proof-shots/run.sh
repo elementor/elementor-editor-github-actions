@@ -114,11 +114,12 @@ fi
 log "step=ddev-up ok url=${SITE_URL}"
 
 MCP_DIR="${SCRIPT_DIR}/.npm-playwright-mcp"
+PLAYWRIGHT_MCP_VERSION="0.0.87"
 rm -rf "$MCP_DIR"
 mkdir -p "$MCP_DIR"
 printf '%s\n' '{"private":true}' > "${MCP_DIR}/package.json"
-log "step=npm-install installing @playwright/mcp in ${MCP_DIR}"
-if ! ( cd "$MCP_DIR" && npm install --no-package-lock --no-fund --loglevel error @playwright/mcp@latest ); then
+log "step=npm-install installing @playwright/mcp@${PLAYWRIGHT_MCP_VERSION} in ${MCP_DIR}"
+if ! ( cd "$MCP_DIR" && env -u GH_TOKEN -u GITHUB_TOKEN -u CURSOR_API_KEY npm install --ignore-scripts --no-package-lock --no-fund --loglevel error "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" ); then
 	err "step=npm-install failed"
 	exit 1
 fi
@@ -127,7 +128,7 @@ log "step=npm-install ok"
 export PLAYWRIGHT_MCP_BIN="${MCP_DIR}/node_modules/.bin/playwright-mcp"
 
 log "step=playwright-install installing chromium"
-if ! ( cd "$MCP_DIR" && npx playwright install chromium ); then
+if ! ( cd "$MCP_DIR" && env -u GH_TOKEN -u GITHUB_TOKEN -u CURSOR_API_KEY npx playwright install chromium ); then
 	err "step=playwright-install failed"
 	exit 1
 fi
