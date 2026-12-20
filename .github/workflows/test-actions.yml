@@ -36,8 +36,6 @@ jobs:
               with:
                   env: 'testing'
                   enable-svg-upload: true
-                  experiments: |-
-                      pages_panel:true
                   templates: |-
                       elementor-templates
 
