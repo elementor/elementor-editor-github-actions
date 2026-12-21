@@ -84,9 +84,9 @@ const FORBIDDEN_WP_GLOBAL_FLAGS =
 	/(?:^|\s)--(?:exec|require|ssh|http|path|url|user|allow-root|context|skip-plugins|skip-themes|skip-packages)(?:=|\s|$)/i;
 
 const ALLOWED_SETUP_PATTERNS = [
-	/^wp elementor experiments activate [a-z0-9_,-]+$/,
-	/^wp plugin activate [a-z0-9_-]+$/,
-	/^wp option (?:update|add) [a-z0-9_:-]+ [a-zA-Z0-9_.,:/@-]+$/,
+	/^wp elementor experiments activate [a-z0-9][a-z0-9_,-]*$/,
+	/^wp plugin activate [a-z0-9][a-z0-9_-]*$/,
+	/^wp option (?:update|add) elementor_[a-z0-9_:-]+ [a-zA-Z0-9_.,:/@-]+$/,
 	/^wp post create(?:\s+--(?:post_type|post_status|post_title|post_name)=[a-zA-Z0-9_.-]+)+$/,
 ];
 
@@ -209,6 +209,15 @@ if (require.main === module && '--test' === process.argv[2]) {
 	assert.equal(
 		validateSetupCommand('wp option update elementor_foo bar'),
 		true,
+	);
+	assert.equal(
+		validateSetupCommand('wp option update siteurl http://evil.test'),
+		false,
+	);
+	assert.equal(validateSetupCommand('wp plugin activate --all'), false);
+	assert.equal(
+		validateSetupCommand('wp elementor experiments activate --all'),
+		false,
 	);
 
 	const withSetup = [

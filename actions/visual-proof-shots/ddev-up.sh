@@ -17,6 +17,20 @@ err() {
 	echo "[visual-proof:ddev] $*" >&2
 }
 
+retry() {
+	local max_attempts="$1"
+	shift
+	local attempt=1
+	until "$@"; do
+		if [[ "$attempt" -ge "$max_attempts" ]]; then
+			return 1
+		fi
+		err "command failed (attempt ${attempt}/${max_attempts}); retrying in 5s: $*"
+		attempt=$((attempt + 1))
+		sleep 5
+	done
+}
+
 if [[ -z "$PLUGIN_DIR" || ! -d "$PLUGIN_DIR" ]]; then
 	err "VISUAL_PROOF_PLUGIN_DIR is required and must be an existing directory"
 	exit 1
@@ -33,7 +47,7 @@ log "step=ddev-start"
 ddev start
 
 log "step=wp-download version=${WP_VERSION}"
-ddev wp core download --version="$WP_VERSION" --force
+retry 3 ddev wp core download --version="$WP_VERSION" --force
 
 log "step=wp-install url=${SITE_URL}"
 ddev wp core install \
@@ -53,11 +67,11 @@ cp -a "${PLUGIN_DIR}/." "${PROJECT_DIR}/wp-content/plugins/${PLUGIN_SLUG}/"
 ddev wp plugin activate "$PLUGIN_SLUG"
 
 log "step=install-theme hello-elementor"
-ddev wp theme install hello-elementor --activate
+retry 3 ddev wp theme install hello-elementor --activate
 
 log "step=blueprint-parity"
 ddev wp option update elementor_onboarded 1
-ddev wp elementor experiments activate e_atomic_elements,container,e_opt_in_v4 || true
+ddev wp elementor experiments activate e_atomic_elements,container,e_opt_in_v4
 ddev wp user meta update 1 announcements_user_counter 999
 ddev wp user meta update 1 elementor_enable_ai 0
 ddev wp user meta update 1 _e_welcome_popover_displayed 1
@@ -82,13 +96,14 @@ if [[ -n "$SECTION_FILE" && -f "$SECTION_FILE" ]]; then
 			read -r -a args <<< "$cmd"
 			if [[ "${args[0]}" == "wp" ]]; then
 				if ! ddev "${args[@]}"; then
-					err "step=setup-run warning: setup command failed: ${cmd}"
+					err "step=setup-run failed: ${cmd}"
+					exit 1
 				fi
 			fi
 		done <<< "$SETUP_CMDS"
 	fi
 fi
 
-ddev wp elementor flush-css || true
+ddev wp elementor flush-css
 
 log "step=ready url=${SITE_URL}"

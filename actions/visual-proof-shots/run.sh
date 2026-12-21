@@ -150,7 +150,17 @@ if ! bash "${SCRIPT_DIR}/act.sh"; then
 fi
 log "step=actor done png_count=$(png_count)"
 
-RAW_VIDEO=$(find "${OUT_DIR}/video-raw" -type f -name '*.webm' -printf '%s %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2- || true)
+RAW_VIDEO=$(node -e '
+const fs = require("fs");
+const path = require("path");
+const dir = process.argv[1];
+if (!fs.existsSync(dir)) process.exit(0);
+const files = fs.readdirSync(dir)
+	.filter((f) => f.endsWith(".webm"))
+	.map((f) => { const p = path.join(dir, f); return { p, size: fs.statSync(p).size }; })
+	.sort((a, b) => b.size - a.size);
+if (files.length) process.stdout.write(files[0].p);
+' "${OUT_DIR}/video-raw" 2>/dev/null || true)
 if [[ -n "$RAW_VIDEO" && -f "$RAW_VIDEO" ]]; then
 	cp "$RAW_VIDEO" "${OUT_DIR}/visual-proof-raw.webm"
 	log "step=video found raw recording $(basename "$RAW_VIDEO")"
