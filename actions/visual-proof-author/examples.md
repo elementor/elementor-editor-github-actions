@@ -12,6 +12,20 @@
 **Fail:** Z-index remains disabled on Tablet
 ```
 
+## Editor bug with Setup
+
+```markdown
+## Visual proof
+
+**Broken:** Atomic menu element handles overlapped the top border of the menu item.
+**Where:** Edit with Elementor → add Atomic Menu → hover menu item
+**Setup:**
+- `wp elementor experiments activate atomic_menu`
+**Steps:** open a new page with Edit with Elementor → add Atomic Menu → select a menu item on the canvas
+**Pass:** Element handles render cleanly above or below the menu item without overlapping
+**Fail:** Element handles overlap the menu item border
+```
+
 ## Skip — not an editor bug
 
 ```markdown
@@ -21,11 +35,11 @@
 Task adds a new Style control; visual proof is editor-bugs only.
 ```
 
-## Skip — cannot run on this Playground
+## Skip — cannot run in ddev
 
 ```markdown
 ## Visual proof
 
 #skip_proof
-Fix needs a plugin that playground-preview does not install.
+Fix requires WooCommerce Subscriptions, which is not installed in the ddev environment.
 ```

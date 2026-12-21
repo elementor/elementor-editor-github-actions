@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Upload PNGs to ci/visual-proof-assets and comment on the PR.
-# Modeled on Angie videoproof/post-comment.sh (inline images via raw git URLs).
+# Upload PNGs, GIF, and MP4 to ci/visual-proof-assets and comment on the PR.
 
 ARTIFACTS_DIR="${VISUAL_PROOF_OUT_DIR:-visual-proof-shots}"
 MARKER="<!-- visual-proof-ci -->"
 ASSETS_BRANCH="ci/visual-proof-assets"
 MAX_SHOTS="${VISUAL_PROOF_MAX_SHOTS:-6}"
+MAX_GIF_BYTES="${VISUAL_PROOF_MAX_GIF_BYTES:-15000000}"
 MAX_VIDEO_BYTES="${VISUAL_PROOF_MAX_VIDEO_BYTES:-40000000}"
 
 log() {
@@ -49,11 +49,11 @@ log "step=start PR_NUMBER=${PR_NUMBER} assets_branch=${ASSETS_BRANCH} ARTIFACTS_
 
 png_count=0
 if [[ -d "$ARTIFACTS_DIR" ]]; then
-	png_count=$(find "$ARTIFACTS_DIR" -type f -name '*.png' | wc -l | tr -d ' ')
+	png_count=$(find "$ARTIFACTS_DIR" -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')
 fi
 log "step=scan png_count=${png_count}"
 
-if [[ ! -d "$ARTIFACTS_DIR" ]] || [[ -z "$(find "$ARTIFACTS_DIR" -type f -name '*.png' -print -quit)" ]]; then
+if [[ ! -d "$ARTIFACTS_DIR" ]] || [[ "$png_count" -eq 0 ]]; then
 	log "No PNG shots in ${ARTIFACTS_DIR}; skipping comment"
 	exit 0
 fi
@@ -101,12 +101,68 @@ COMMENT_SECTIONS=()
 COMMENT_SECTIONS+=("${MARKER}")
 COMMENT_SECTIONS+=("## Visual proof")
 COMMENT_SECTIONS+=("")
-if [[ "${VISUAL_PROOF_SOURCE:-fallback}" == "actor" ]]; then
-	COMMENT_SECTIONS+=("Shots and a short recording from this PR’s Playground preview. A storyboard actor followed **Steps** from the PR’s **Visual proof** section (happy path / Pass). Overlay text includes **Broken**; CI does not recreate the bug.")
-else
-	COMMENT_SECTIONS+=("Shots and a short recording from this PR’s Playground preview. Generic walk: WP Admin → Pages → Add New → Edit with Elementor (storyboard actor unavailable or produced no shots). Overlay text comes from the PR’s **Visual proof** section.")
+
+if [[ -f "${ARTIFACTS_DIR}/verdict.json" ]]; then
+	verdict=$(jq -r '.verdict // "inconclusive"' "${ARTIFACTS_DIR}/verdict.json" 2>/dev/null || echo "inconclusive")
+	verdict_reason=$(jq -r '.reason // ""' "${ARTIFACTS_DIR}/verdict.json" 2>/dev/null || echo "")
+	case "$verdict" in
+		pass)
+			verdict_label="PASS"
+			;;
+		fail)
+			verdict_label="FAIL"
+			;;
+		*)
+			verdict_label="INCONCLUSIVE"
+			;;
+	esac
+	if [[ -n "$verdict_reason" ]]; then
+		COMMENT_SECTIONS+=("**Verdict: ${verdict_label}** — ${verdict_reason}")
+	else
+		COMMENT_SECTIONS+=("**Verdict: ${verdict_label}**")
+	fi
+	COMMENT_SECTIONS+=("")
 fi
+
+COMMENT_SECTIONS+=("Recorded by a live browser agent (Playwright MCP) against a fresh ddev WordPress site running this PR’s build, following **Steps** from the PR’s **Visual proof** section.")
 COMMENT_SECTIONS+=("")
+
+if [[ -f "${ARTIFACTS_DIR}/visual-proof.gif" ]]; then
+	gif_size=$(wc -c < "${ARTIFACTS_DIR}/visual-proof.gif" | tr -d ' ')
+	log "step=upload-gif bytes=${gif_size}"
+	if [[ "$gif_size" -le "$MAX_GIF_BYTES" ]]; then
+		gpath="ci/visual-proof/pr-${PR_NUMBER}/run-${GITHUB_RUN_ID}/visual-proof.gif"
+		if gurl=$(upload_blob "${ARTIFACTS_DIR}/visual-proof.gif" "$gpath" "Visual proof GIF (PR #${PR_NUMBER}, run ${GITHUB_RUN_ID})"); then
+			COMMENT_SECTIONS+=("**Recording**")
+			COMMENT_SECTIONS+=("![visual-proof.gif](${gurl})")
+			COMMENT_SECTIONS+=("")
+		fi
+	else
+		err "step=upload-gif skipped (over ${MAX_GIF_BYTES} bytes)"
+	fi
+fi
+
+video_file=""
+if [[ -f "${ARTIFACTS_DIR}/visual-proof.mp4" ]]; then
+	video_file="${ARTIFACTS_DIR}/visual-proof.mp4"
+elif [[ -f "${ARTIFACTS_DIR}/visual-proof-raw.webm" ]]; then
+	video_file="${ARTIFACTS_DIR}/visual-proof-raw.webm"
+fi
+
+if [[ -n "$video_file" ]]; then
+	video_size=$(wc -c < "$video_file" | tr -d ' ')
+	log "step=upload-video file=$(basename "$video_file") bytes=${video_size}"
+	if [[ "$video_size" -le "$MAX_VIDEO_BYTES" ]]; then
+		vname=$(basename "$video_file")
+		vpath="ci/visual-proof/pr-${PR_NUMBER}/run-${GITHUB_RUN_ID}/${vname}"
+		if vurl=$(upload_blob "$video_file" "$vpath" "Visual proof video (PR #${PR_NUMBER}, run ${GITHUB_RUN_ID})"); then
+			COMMENT_SECTIONS+=("Full video: [${vname}](${vurl})")
+			COMMENT_SECTIONS+=("")
+		fi
+	else
+		err "step=upload-video skipped (over ${MAX_VIDEO_BYTES} bytes); see workflow artifacts"
+	fi
+fi
 
 count=0
 while IFS= read -r -d '' file; do
@@ -122,29 +178,7 @@ while IFS= read -r -d '' file; do
 	if [[ "$count" -ge "$MAX_SHOTS" ]]; then
 		break
 	fi
-done < <(find "$ARTIFACTS_DIR" -type f -name '*.png' -print0 | sort -z)
-
-video_file=""
-if [[ -f "${ARTIFACTS_DIR}/visual-proof.mp4" ]]; then
-	video_file="${ARTIFACTS_DIR}/visual-proof.mp4"
-elif [[ -f "${ARTIFACTS_DIR}/visual-proof.webm" ]]; then
-	video_file="${ARTIFACTS_DIR}/visual-proof.webm"
-fi
-
-if [[ -n "$video_file" ]]; then
-	video_size=$(wc -c < "$video_file" | tr -d ' ')
-	log "step=upload-video file=$(basename "$video_file") bytes=${video_size}"
-	if [[ "$video_size" -le "$MAX_VIDEO_BYTES" ]]; then
-		vname=$(basename "$video_file")
-		vpath="ci/visual-proof/pr-${PR_NUMBER}/run-${GITHUB_RUN_ID}/${vname}"
-		if vurl=$(upload_blob "$video_file" "$vpath" "Visual proof video (PR #${PR_NUMBER}, run ${GITHUB_RUN_ID})"); then
-			COMMENT_SECTIONS+=("**Recording** ([${vname}](${vurl})) — GitHub may not play this inline; download if needed.")
-			COMMENT_SECTIONS+=("")
-		fi
-	else
-		err "step=upload-video skipped (over ${MAX_VIDEO_BYTES} bytes); see workflow artifacts"
-	fi
-fi
+done < <(find "$ARTIFACTS_DIR" -maxdepth 1 -type f -name '*.png' -print0 | sort -z)
 
 COMMENT_SECTIONS+=("_Also on the [workflow run](${run_url})._")
 

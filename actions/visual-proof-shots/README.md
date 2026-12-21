@@ -1,12 +1,14 @@
 # Visual proof shots
 
-After `playground-preview` succeeds, records Playground PNGs and a short clip.
-When the caller skips Playground on `ready_for_review` (draft marked ready),
-the job should still run if a `playground-preview` deployment already exists
-for the head SHA.
+After the PR plugin `build` succeeds, boots a fresh `ddev` WordPress site with
+the built plugin installed, runs any allow-listed `**Setup:**` WP-CLI commands,
+and drives a live headless browser via `@playwright/mcp` to follow **Steps**
+from the PR’s `## Visual proof` section.
 
-A Cursor storyboard actor follows **Steps**; if that produces no shots, CI
-falls back to Pages → Add New → Edit with Elementor.
+Frozen frames during agent thinking are trimmed with `ffmpeg` (`mpdecimate`),
+producing a short inline GIF and MP4 recording. A verifier agent then checks
+the captured screenshots against **Pass** / **Fail** and posts a verdict along
+with the GIF and screenshots on the PR.
 
 Needs job permissions `contents: write` and `pull-requests: write` so images
 can land on `ci/visual-proof-assets` in the **calling** repo.
@@ -16,33 +18,33 @@ can land on `ci/visual-proof-assets` in the **calling** repo.
 ```yaml
 visual-proof-shots:
   name: Visual proof shots
-  needs: [playground-preview]
+  needs: [build, detect-changes]
   if: |
     always() &&
+    needs.detect-changes.outputs.skip_checks != 'true' &&
+    needs.build.result == 'success' &&
     github.event.pull_request.draft == false &&
     github.event.action != 'labeled' &&
-    github.event.pull_request.head.repo.full_name == github.repository &&
-    (
-      needs.playground-preview.result == 'success' ||
-      github.event.action == 'ready_for_review'
-    )
-  runs-on: ubuntu-22.04
+    github.event.pull_request.head.repo.full_name == github.repository
+  runs-on: ubuntu-24.04
   timeout-minutes: 25
   permissions:
     contents: write
     pull-requests: write
-    deployments: read
   steps:
     - uses: actions/checkout@v6
+
+    - uses: actions/download-artifact@v8
+      with:
+        name: ${{ needs.build.outputs.artifact_name }}
+        path: plugin-build
 
     - uses: elementor/elementor-editor-github-actions/actions/visual-proof-shots@main
       with:
         pr-number: ${{ github.event.pull_request.number }}
         head-sha: ${{ github.event.pull_request.head.sha }}
         product-name: 'Elementor'
+        plugin-dir: 'plugin-build'
         cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
         model: ${{ vars.PR_REVIEW_MODEL }}
 ```
-
-Use `product-name: 'Elementor Pro'` in Pro. The environment name must stay
-`playground-preview`.
