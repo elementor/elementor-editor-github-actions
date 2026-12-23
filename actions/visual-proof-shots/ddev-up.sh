@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${DDEV_PROJECT_DIR:-/tmp/ddev-visual-proof}"
 PLUGIN_DIR="${VISUAL_PROOF_PLUGIN_DIR:-}"
 PLUGIN_SLUG="${VISUAL_PROOF_PLUGIN_SLUG:-elementor}"
+DEPENDENCY_PLUGIN_DIR="${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR:-}"
+DEPENDENCY_PLUGIN_SLUG="${VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG:-elementor}"
 WP_VERSION="${VISUAL_PROOF_WP_VERSION:-7.0.2}"
 SECTION_FILE="${VISUAL_PROOF_SECTION_FILE:-}"
 SITE_URL="https://visual-proof.ddev.site"
@@ -60,6 +62,21 @@ ddev wp core install \
 
 log "step=wp-config"
 ddev wp config set ELEMENTOR_SHOW_HIDDEN_EXPERIMENTS true --raw
+
+if [[ -n "$DEPENDENCY_PLUGIN_DIR" ]]; then
+	if [[ ! -d "$DEPENDENCY_PLUGIN_DIR" ]]; then
+		err "VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR is set but is not a directory: ${DEPENDENCY_PLUGIN_DIR}"
+		exit 1
+	fi
+	if [[ "$DEPENDENCY_PLUGIN_SLUG" == "$PLUGIN_SLUG" ]]; then
+		err "dependency-plugin-slug must differ from plugin-slug (${PLUGIN_SLUG})"
+		exit 1
+	fi
+	log "step=install-dependency from=${DEPENDENCY_PLUGIN_DIR} slug=${DEPENDENCY_PLUGIN_SLUG}"
+	mkdir -p "${PROJECT_DIR}/wp-content/plugins/${DEPENDENCY_PLUGIN_SLUG}"
+	cp -a "${DEPENDENCY_PLUGIN_DIR}/." "${PROJECT_DIR}/wp-content/plugins/${DEPENDENCY_PLUGIN_SLUG}/"
+	ddev wp plugin activate "$DEPENDENCY_PLUGIN_SLUG"
+fi
 
 log "step=install-plugin from=${PLUGIN_DIR}"
 mkdir -p "${PROJECT_DIR}/wp-content/plugins/${PLUGIN_SLUG}"

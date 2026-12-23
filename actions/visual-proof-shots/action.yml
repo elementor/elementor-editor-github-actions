@@ -18,6 +18,16 @@ inputs:
         description: 'Plugin folder slug inside wp-content/plugins'
         required: false
         default: 'elementor'
+    dependency-plugin-dir:
+        description: >-
+            Optional path to an unpacked dependency plugin (e.g. Elementor Core for Pro).
+            Installed and activated before the PR plugin.
+        required: false
+        default: ''
+    dependency-plugin-slug:
+        description: 'Folder slug for the dependency plugin inside wp-content/plugins'
+        required: false
+        default: 'elementor'
     wp-version:
         description: 'WordPress version to install in ddev'
         required: false
@@ -79,6 +89,8 @@ runs:
               PRODUCT_NAME: ${{ inputs.product-name }}
               VISUAL_PROOF_PLUGIN_DIR: ${{ inputs.plugin-dir }}
               VISUAL_PROOF_PLUGIN_SLUG: ${{ inputs.plugin-slug }}
+              VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR: ${{ inputs.dependency-plugin-dir }}
+              VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG: ${{ inputs.dependency-plugin-slug }}
               VISUAL_PROOF_WP_VERSION: ${{ inputs.wp-version }}
               GITHUB_SERVER_URL: ${{ github.server_url }}
               GITHUB_RUN_ID: ${{ github.run_id }}

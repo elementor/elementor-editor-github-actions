@@ -15,6 +15,7 @@ is still missing. Capture is a separate `visual-proof-shots` action after
 
 The proof target is a fresh **ddev WordPress** site (PHP 8.2, WordPress 7.0.2,
 Hello Elementor theme) with this PR’s built plugin installed and activated.
+For Elementor Pro, Core is installed first as a dependency, then the Pro build.
 
 Login: `admin` / `password`. Landing page is `/wp-admin`.
 

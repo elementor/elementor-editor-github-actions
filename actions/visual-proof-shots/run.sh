@@ -90,11 +90,25 @@ if [[ ! -d "$VISUAL_PROOF_PLUGIN_DIR" ]]; then
 fi
 VISUAL_PROOF_PLUGIN_DIR="$(cd "$VISUAL_PROOF_PLUGIN_DIR" && pwd)"
 
+if [[ -n "${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR:-}" ]]; then
+	if [[ ! -d "$VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR" ]]; then
+		if [[ -d "${REPO_ROOT}/${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}" ]]; then
+			VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR="${REPO_ROOT}/${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}"
+		else
+			err "step=dependency-plugin-dir directory not found: ${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}"
+			exit 1
+		fi
+	fi
+	VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR="$(cd "$VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR" && pwd)"
+fi
+
 mkdir -p "$OUT_DIR"
 printf '%s' "$OVERLAY" > "${OUT_DIR}/overlay.txt"
 echo "$DECISION" | jq -r '.section // empty' > "${OUT_DIR}/section.md"
 
 export VISUAL_PROOF_PLUGIN_DIR
+export VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR
+export VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG
 export DDEV_PROJECT_DIR
 export SITE_URL
 export VISUAL_PROOF_OUT_DIR="$OUT_DIR"

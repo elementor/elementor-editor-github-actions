@@ -48,3 +48,39 @@ visual-proof-shots:
         cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
         model: ${{ vars.PR_REVIEW_MODEL }}
 ```
+
+## Elementor Pro (Core dependency)
+
+Pro needs Elementor Core installed before the Pro build. Resolve a Core nightly
+zip (or any unpacked Core build), then pass it as the dependency plugin:
+
+```yaml
+- uses: elementor/elementor-editor-github-actions/actions/resolve-core-nightly@main
+  id: core-release
+  with:
+    core-branch: ${{ github.base_ref }}
+    token: ${{ github.token }}
+    zip-path: core-nightly.zip
+
+- name: Unpack Core nightly
+  run: |
+    unzip -q core-nightly.zip -d core-unpacked
+    test -f core-unpacked/elementor/elementor.php
+
+- uses: actions/download-artifact@v8
+  with:
+    name: ${{ needs.build.outputs.artifact_name }}
+    path: plugin-build
+
+- uses: elementor/elementor-editor-github-actions/actions/visual-proof-shots@main
+  with:
+    pr-number: ${{ github.event.pull_request.number }}
+    head-sha: ${{ github.event.pull_request.head.sha }}
+    product-name: 'Elementor Pro'
+    plugin-dir: 'plugin-build'
+    plugin-slug: 'elementor-pro'
+    dependency-plugin-dir: 'core-unpacked/elementor'
+    dependency-plugin-slug: 'elementor'
+    cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
+    model: ${{ vars.PR_REVIEW_MODEL }}
+```
