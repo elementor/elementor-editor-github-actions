@@ -62,11 +62,32 @@ jobs:
                   repository: ${{ job.workflow_repository }}
                   ref: ${{ job.workflow_sha }}
                   path: .visual-proof-actions
+                  sparse-checkout: |
+                      actions/visual-proof
+                      actions/visual-proof-shots
+                      actions/resolve-core-nightly
+                      actions/publish-nightly-release
                   persist-credentials: false
 
+            - name: Setup Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24.15.0
+                  package-manager-cache: false
+
+            - name: Check if capture is needed
+              id: check
+              continue-on-error: true
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GITHUB_REPOSITORY: ${{ github.repository }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: bash .visual-proof-actions/actions/visual-proof/check-capture.sh --github-output
+
             - name: Resolve Core nightly zip
-              if: inputs.install-core-nightly
+              if: steps.check.outputs.should_capture == 'true' && inputs.install-core-nightly
               id: core-release
+              continue-on-error: true
               uses: ./.visual-proof-actions/actions/resolve-core-nightly
               with:
                   core-branch: ${{ github.base_ref }}
@@ -74,25 +95,37 @@ jobs:
                   zip-path: core-nightly.zip
 
             - name: Unpack Core nightly
-              if: inputs.install-core-nightly
+              if: steps.check.outputs.should_capture == 'true' && inputs.install-core-nightly && steps.core-release.outcome == 'success'
+              id: core-unpack
+              continue-on-error: true
               run: |
                   unzip -q core-nightly.zip -d core-unpacked
                   test -f core-unpacked/elementor/elementor.php
 
             - name: Download plugin artifact
+              if: steps.check.outputs.should_capture == 'true'
+              id: download-plugin
+              continue-on-error: true
               uses: actions/download-artifact@v8
               with:
                   name: ${{ inputs.artifact-name }}
                   path: plugin-build
 
             - name: Generate license seed SQL
-              if: inputs.license-setup-script != ''
+              if: steps.check.outputs.should_capture == 'true' && inputs.license-setup-script != ''
+              id: license-seed
+              continue-on-error: true
               env:
                   E2E_PRO_LICENSE: ${{ secrets.E2E_PRO_LICENSE }}
                   LICENSE_SETUP_SCRIPT: ${{ inputs.license-setup-script }}
               run: node "$LICENSE_SETUP_SCRIPT"
 
             - name: Capture ddev visual proof and comment
+              if: >-
+                  steps.check.outputs.should_capture == 'true' &&
+                  steps.download-plugin.outcome == 'success' &&
+                  (!inputs.install-core-nightly || steps.core-unpack.outcome == 'success') &&
+                  (inputs.license-setup-script == '' || steps.license-seed.outcome == 'success')
               continue-on-error: true
               uses: ./.visual-proof-actions/actions/visual-proof-shots
               with:

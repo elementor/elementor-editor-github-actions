@@ -74,29 +74,7 @@ runs:
               GITHUB_REPOSITORY: ${{ github.repository }}
               PR_NUMBER: ${{ inputs.pr-number }}
               ACTION_PATH: ${{ github.action_path }}
-          run: |
-              parse_section() {
-                  gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body | node -e '
-                  const { shouldCaptureVisualProof } = require(process.argv[1]);
-                  const fs = require("fs");
-                  const body = fs.readFileSync(0, "utf8");
-                  process.stdout.write(JSON.stringify(shouldCaptureVisualProof(body)));
-                  ' "$ACTION_PATH/../visual-proof/parse-section.cjs"
-              }
-              DECISION=$(parse_section)
-              if [[ "$(echo "$DECISION" | jq -r .reason)" == "missing-section" ]]; then
-                  for _ in 1 2 3 4 5 6 7 8; do
-                      sleep 30
-                      DECISION=$(parse_section)
-                      if [[ "$(echo "$DECISION" | jq -r .reason)" != "missing-section" ]]; then
-                          break
-                      fi
-                  done
-              fi
-              CAPTURE=$(echo "$DECISION" | jq -r .capture)
-              REASON=$(echo "$DECISION" | jq -r .reason)
-              echo "Visual proof pre-check: reason=${REASON} capture=${CAPTURE}"
-              echo "should_capture=${CAPTURE}" >> "$GITHUB_OUTPUT"
+          run: bash "$ACTION_PATH/../visual-proof/check-capture.sh" --github-output
 
         - name: Setup ddev
           if: steps.check.outputs.should_capture == 'true'

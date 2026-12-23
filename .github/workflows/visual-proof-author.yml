@@ -50,6 +50,9 @@ jobs:
                   repository: ${{ job.workflow_repository }}
                   ref: ${{ job.workflow_sha }}
                   path: .visual-proof-actions
+                  sparse-checkout: |
+                      actions/visual-proof
+                      actions/visual-proof-author
                   persist-credentials: false
 
             - name: Author ## Visual proof if missing
