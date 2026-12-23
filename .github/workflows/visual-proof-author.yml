@@ -47,8 +47,8 @@ jobs:
             - name: Checkout shared visual-proof action
               uses: actions/checkout@v6
               with:
-                  repository: elementor/elementor-editor-github-actions
-                  ref: ${{ github.workflow_sha }}
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
                   path: .visual-proof-actions
                   persist-credentials: false
 
