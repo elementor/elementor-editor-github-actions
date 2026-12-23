@@ -72,6 +72,11 @@ zip (or any unpacked Core build), then pass it as the dependency plugin:
     name: ${{ needs.build.outputs.artifact_name }}
     path: plugin-build
 
+- name: Generate Pro E2E license SQL
+  env:
+    E2E_PRO_LICENSE: ${{ secrets.E2E_PRO_LICENSE }}
+  run: node ./.github/scripts/playwright-license-setup.js
+
 - uses: elementor/elementor-editor-github-actions/actions/visual-proof-shots@main
   with:
     pr-number: ${{ github.event.pull_request.number }}
@@ -81,6 +86,7 @@ zip (or any unpacked Core build), then pass it as the dependency plugin:
     plugin-slug: 'elementor-pro'
     dependency-plugin-dir: 'core-unpacked/elementor'
     dependency-plugin-slug: 'elementor'
+    seed-sql-file: 'query.sql'
     cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
     model: ${{ vars.PR_REVIEW_MODEL }}
 ```

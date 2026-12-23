@@ -28,6 +28,13 @@ inputs:
         description: 'Folder slug for the dependency plugin inside wp-content/plugins'
         required: false
         default: 'elementor'
+    seed-sql-file:
+        description: >-
+            Optional path to a SQL file imported into the ddev WordPress database
+            after plugin activation (e.g. Elementor Pro E2E license seed). Removed
+            after import so agents cannot read it.
+        required: false
+        default: ''
     wp-version:
         description: 'WordPress version to install in ddev'
         required: false
@@ -53,16 +60,57 @@ runs:
               node-version: 24.15.0
               package-manager-cache: false
 
+        - name: Parse Visual proof section
+          shell: bash
+          env:
+              ACTION_PATH: ${{ github.action_path }}
+          run: node "$ACTION_PATH/../visual-proof/parse-section.cjs" --test
+
+        - name: Check if capture is needed
+          id: check
+          shell: bash
+          env:
+              GH_TOKEN: ${{ inputs.github-token }}
+              GITHUB_REPOSITORY: ${{ github.repository }}
+              PR_NUMBER: ${{ inputs.pr-number }}
+              ACTION_PATH: ${{ github.action_path }}
+          run: |
+              parse_section() {
+                  gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body | node -e '
+                  const { shouldCaptureVisualProof } = require(process.argv[1]);
+                  const fs = require("fs");
+                  const body = fs.readFileSync(0, "utf8");
+                  process.stdout.write(JSON.stringify(shouldCaptureVisualProof(body)));
+                  ' "$ACTION_PATH/../visual-proof/parse-section.cjs"
+              }
+              DECISION=$(parse_section)
+              if [[ "$(echo "$DECISION" | jq -r .reason)" == "missing-section" ]]; then
+                  for _ in 1 2 3 4 5 6 7 8; do
+                      sleep 30
+                      DECISION=$(parse_section)
+                      if [[ "$(echo "$DECISION" | jq -r .reason)" != "missing-section" ]]; then
+                          break
+                      fi
+                  done
+              fi
+              CAPTURE=$(echo "$DECISION" | jq -r .capture)
+              REASON=$(echo "$DECISION" | jq -r .reason)
+              echo "Visual proof pre-check: reason=${REASON} capture=${CAPTURE}"
+              echo "should_capture=${CAPTURE}" >> "$GITHUB_OUTPUT"
+
         - name: Setup ddev
+          if: steps.check.outputs.should_capture == 'true'
           uses: ddev/github-action-setup-ddev@fdf2f5c97943bae638f31df6df86f1defa6210c0 # v1
 
         - name: Install Cursor CLI
+          if: steps.check.outputs.should_capture == 'true'
           shell: bash
           run: |
               curl https://cursor.com/install -fsS | bash
               echo "$HOME/.cursor/bin" >> "$GITHUB_PATH"
 
         - name: Ensure ffmpeg is available
+          if: steps.check.outputs.should_capture == 'true'
           shell: bash
           run: |
               if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -70,13 +118,8 @@ runs:
                   sudo apt-get install -y -qq ffmpeg
               fi
 
-        - name: Parse Visual proof section
-          shell: bash
-          env:
-              ACTION_PATH: ${{ github.action_path }}
-          run: node "$ACTION_PATH/../visual-proof/parse-section.cjs" --test
-
         - name: Capture ddev visual proof and comment
+          if: steps.check.outputs.should_capture == 'true'
           shell: bash
           continue-on-error: true
           env:
@@ -91,6 +134,7 @@ runs:
               VISUAL_PROOF_PLUGIN_SLUG: ${{ inputs.plugin-slug }}
               VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR: ${{ inputs.dependency-plugin-dir }}
               VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG: ${{ inputs.dependency-plugin-slug }}
+              VISUAL_PROOF_SEED_SQL_FILE: ${{ inputs.seed-sql-file }}
               VISUAL_PROOF_WP_VERSION: ${{ inputs.wp-version }}
               GITHUB_SERVER_URL: ${{ github.server_url }}
               GITHUB_RUN_ID: ${{ github.run_id }}

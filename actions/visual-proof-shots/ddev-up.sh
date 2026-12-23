@@ -7,6 +7,7 @@ PLUGIN_DIR="${VISUAL_PROOF_PLUGIN_DIR:-}"
 PLUGIN_SLUG="${VISUAL_PROOF_PLUGIN_SLUG:-elementor}"
 DEPENDENCY_PLUGIN_DIR="${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR:-}"
 DEPENDENCY_PLUGIN_SLUG="${VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG:-elementor}"
+SEED_SQL_FILE="${VISUAL_PROOF_SEED_SQL_FILE:-}"
 WP_VERSION="${VISUAL_PROOF_WP_VERSION:-7.0.2}"
 SECTION_FILE="${VISUAL_PROOF_SECTION_FILE:-}"
 SITE_URL="https://visual-proof.ddev.site"
@@ -82,6 +83,15 @@ log "step=install-plugin from=${PLUGIN_DIR}"
 mkdir -p "${PROJECT_DIR}/wp-content/plugins/${PLUGIN_SLUG}"
 cp -a "${PLUGIN_DIR}/." "${PROJECT_DIR}/wp-content/plugins/${PLUGIN_SLUG}/"
 ddev wp plugin activate "$PLUGIN_SLUG"
+
+if [[ -n "$SEED_SQL_FILE" ]]; then
+	if [[ ! -f "$SEED_SQL_FILE" ]]; then
+		err "VISUAL_PROOF_SEED_SQL_FILE is set but does not exist: ${SEED_SQL_FILE}"
+		exit 1
+	fi
+	log "step=import-seed-sql"
+	ddev wp db import - < "$SEED_SQL_FILE"
+fi
 
 log "step=install-theme hello-elementor"
 retry 3 ddev wp theme install hello-elementor --activate

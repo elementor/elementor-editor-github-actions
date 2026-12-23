@@ -102,6 +102,18 @@ if [[ -n "${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR:-}" ]]; then
 	VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR="$(cd "$VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR" && pwd)"
 fi
 
+if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+	if [[ ! -f "$VISUAL_PROOF_SEED_SQL_FILE" ]]; then
+		if [[ -f "${REPO_ROOT}/${VISUAL_PROOF_SEED_SQL_FILE}" ]]; then
+			VISUAL_PROOF_SEED_SQL_FILE="${REPO_ROOT}/${VISUAL_PROOF_SEED_SQL_FILE}"
+		else
+			err "step=seed-sql-file file not found: ${VISUAL_PROOF_SEED_SQL_FILE}"
+			exit 1
+		fi
+	fi
+	VISUAL_PROOF_SEED_SQL_FILE="$(cd "$(dirname "$VISUAL_PROOF_SEED_SQL_FILE")" && pwd)/$(basename "$VISUAL_PROOF_SEED_SQL_FILE")"
+fi
+
 mkdir -p "$OUT_DIR"
 printf '%s' "$OVERLAY" > "${OUT_DIR}/overlay.txt"
 echo "$DECISION" | jq -r '.section // empty' > "${OUT_DIR}/section.md"
@@ -109,6 +121,7 @@ echo "$DECISION" | jq -r '.section // empty' > "${OUT_DIR}/section.md"
 export VISUAL_PROOF_PLUGIN_DIR
 export VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR
 export VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG
+export VISUAL_PROOF_SEED_SQL_FILE
 export DDEV_PROJECT_DIR
 export SITE_URL
 export VISUAL_PROOF_OUT_DIR="$OUT_DIR"
@@ -122,8 +135,15 @@ png_count() {
 
 log "step=ddev-up starting ddev WordPress site"
 if ! bash "${SCRIPT_DIR}/ddev-up.sh"; then
+	if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+		rm -f "$VISUAL_PROOF_SEED_SQL_FILE"
+	fi
 	err "step=ddev-up failed"
 	exit 1
+fi
+if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+	rm -f "$VISUAL_PROOF_SEED_SQL_FILE"
+	unset VISUAL_PROOF_SEED_SQL_FILE
 fi
 log "step=ddev-up ok url=${SITE_URL}"
 
