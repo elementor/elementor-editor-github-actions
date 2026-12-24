@@ -208,7 +208,6 @@ if command -v ffmpeg >/dev/null 2>&1 && [[ "$(png_count)" -gt 0 ]]; then
 		printf "file '%s'\n" "$last_png" >> "$CONCAT_LIST"
 	fi
 
-	local gif_limit
 	gif_limit=$(( $(png_count) * GIF_FRAME_SECONDS ))
 
 	if ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" \
