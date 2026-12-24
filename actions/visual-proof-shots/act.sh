@@ -104,13 +104,20 @@ ${SECTION}
 EOF
 )
 
+log "step=mcp-enable enabling playwright MCP server in ${AGENT_WS}"
+(
+	cd "$AGENT_WS"
+	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent mcp enable playwright
+	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent mcp list
+)
+
 log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_URL}"
 
 set +e
 if [[ -n "$MODEL" ]]; then
-	timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" )
 else
-	timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT"
+	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" )
 fi
 AGENT_EXIT=$?
 set -e
