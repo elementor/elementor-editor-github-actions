@@ -19,7 +19,7 @@ You drive a real headless browser via the `playwright` MCP tools against a fresh
 3. Take 2 to 6 focused PNG screenshots using `browser_take_screenshot` with explicit filenames inside `VISUAL_PROOF_OUT_DIR`:
    - `VISUAL_PROOF_OUT_DIR/01-<short-slug>.png`
    - `VISUAL_PROOF_OUT_DIR/02-<short-slug>.png`
-   - Make sure the final screenshot clearly shows the **Pass** state (or **Fail** if the bug is still present).
+   - Make sure the final screenshot clearly shows the **Pass** state (or **Fail** if it is not met). When **Pass** is about the published site, take it on the published page, not in the editor.
 4. **Always call `browser_close` as your last browser action** so the recorded video file is flushed cleanly to disk.
 5. Never write Playwright scripts, never edit repo files, never run `gh`, and never print secrets.
 

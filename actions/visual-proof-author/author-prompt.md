@@ -13,8 +13,8 @@ The extra message after this prompt has repository, PR number, SHAs, Jira ticket
 1. `gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body,labels` — read title, body, labels.
 2. If the body already has a line that is exactly `## Visual proof`, stop. Do not rewrite it.
 3. Read the Jira ticket context and changed test diffs in the runtime context, then run `git diff --stat "$PR_BASE_SHA"..."$PR_HEAD_SHA"` and skim the diff. Decide:
-   - Editor Bug (or regression fix) you can show on this repo’s ddev WordPress site → Broken + Where + (optional Setup) + Steps + Pass + Fail.
-   - Anything else (Task, docs, CI, needs an unavailable third-party plugin, no editor UI) → heading + `#skip_proof` + one sentence.
+   - Any bug (or regression fix) with a user-visible UI, in any area (editor, wp-admin or published site), you can show on this repo’s ddev WordPress site → Broken + Where + (optional Setup) + Steps + Pass + Fail.
+   - Anything else (feature, story, task, docs, CI, bug with no visible UI, needs an unavailable third-party plugin, restricted Jira issue) → heading + `#skip_proof` + one sentence.
 4. If the fix needs an experiment that is not active by default, or needs a pre-created page/option, include a `**Setup:**` field with allow-listed WP-CLI commands instead of skipping.
 5. Insert the section **after** `## Test plan` and **before** `## Jira` or `<!--start_gitstream`. If those headings are missing, insert after `## Summary`, else append at the end of the human-written body (still before gitstream).
 6. Do not edit Summary, Test plan, or Jira except to insert this block.

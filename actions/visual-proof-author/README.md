@@ -3,6 +3,9 @@
 Writes `## Visual proof` on a PR body when that section is still missing.
 Ported from Core so Elementor and Elementor Pro share one implementation.
 
+Every bug fix with a user-visible UI gets Steps to capture, whether the UI is in
+the editor, in wp-admin or on the published site.
+
 If the caller checkout has `.cursor/skills/visual-proof/SKILL.md`, that file
 wins. Otherwise the bundled skill in this action’s `skill.md` is used.
 

@@ -26,13 +26,36 @@
 **Fail:** Element handles overlap the menu item border
 ```
 
-## Skip — not an editor bug
+## Published site bug
+
+```markdown
+## Visual proof
+
+**Broken:** A popup built only from V4 elements never opened on a page without Elementor content.
+**Where:** Templates → Popups → Add New Popup, then the published page "Plain"
+**Setup:**
+- `wp post create --post_type=page --post_status=publish --post_title=Plain`
+**Steps:** add a new popup → add a V4 Flexbox with a V4 Heading inside → Publish → Add Condition → keep Entire Site → Next → turn on On Page Load → Save & Close → Pages → hover "Plain" → View
+**Pass:** The popup with the heading is open over the "Plain" page
+**Fail:** The "Plain" page loads and no popup appears
+```
+
+## Skip — not a bug
 
 ```markdown
 ## Visual proof
 
 #skip_proof
-Task adds a new Style control; visual proof is editor-bugs only.
+Task adds a new Style control; visual proof is for bugs only.
+```
+
+## Skip — bug with no visible UI
+
+```markdown
+## Visual proof
+
+#skip_proof
+Fixes a PHP notice in the debug log; nothing changes on screen.
 ```
 
 ## Skip — cannot run in ddev
