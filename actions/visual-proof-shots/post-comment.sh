@@ -228,7 +228,12 @@ while IFS= read -r -d '' file; do
 done < <(find "$ARTIFACTS_DIR" -maxdepth 1 -type f -name '*.png' -print0 | sort -z)
 
 log "step=commit committing all staged assets in a single commit"
-commit_staged_blobs
+if ! commit_staged_blobs; then
+	err "step=commit failed; assets will not be visible in comment"
+	COMMENT_SECTIONS+=("> [!WARNING]")
+	COMMENT_SECTIONS+=("> Failed to upload visual-proof assets to \`${ASSETS_BRANCH}\` after ${MAX_REF_RETRIES} attempts. Recording and screenshots may be missing from this comment.")
+	COMMENT_SECTIONS+=("")
+fi
 
 COMMENT_SECTIONS+=("_Also on the [workflow run](${run_url})._")
 

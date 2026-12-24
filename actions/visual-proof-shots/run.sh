@@ -199,15 +199,24 @@ if command -v ffmpeg >/dev/null 2>&1 && [[ "$(png_count)" -gt 0 ]]; then
 	log "step=ffmpeg generating inline visual-proof.gif (${GIF_FRAME_SECONDS}s per screenshot)"
 	CONCAT_LIST=$(mktemp /tmp/vp-concat-XXXXXX.txt)
 	PALETTE=$(mktemp /tmp/vp-palette-XXXXXX.png)
+	last_png=""
 	while IFS= read -r -d '' png; do
 		printf "file '%s'\nduration %s\n" "$png" "$GIF_FRAME_SECONDS" >> "$CONCAT_LIST"
+		last_png="$png"
 	done < <(find "$OUT_DIR" -maxdepth 1 -type f -name '*.png' -print0 | sort -z)
+	if [[ -n "$last_png" ]]; then
+		printf "file '%s'\n" "$last_png" >> "$CONCAT_LIST"
+	fi
+
+	local gif_limit
+	gif_limit=$(( $(png_count) * GIF_FRAME_SECONDS ))
+
 	if ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" \
 		-vf "fps=1,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
-		"$PALETTE" >/dev/null 2>&1 && \
+		"$PALETTE" && \
 		ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" -i "$PALETTE" \
 		-lavfi "fps=1,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
-		-loop 0 "${OUT_DIR}/visual-proof.gif" >/dev/null 2>&1; then
+		-loop 0 -t "$gif_limit" "${OUT_DIR}/visual-proof.gif"; then
 		log "step=ffmpeg gif ok"
 	else
 		err "step=ffmpeg gif failed (continuing without gif)"
