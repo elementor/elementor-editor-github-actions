@@ -26,11 +26,6 @@ on:
                 required: false
                 type: string
                 default: ''
-            model:
-                description: 'Deprecated; ignored in favor of visual-proof-model (kept for caller compatibility)'
-                required: false
-                type: string
-                default: ''
             visual-proof-model:
                 description: 'Cursor Agent model for visual-proof live actor and verifier'
                 required: false
