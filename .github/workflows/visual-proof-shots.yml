@@ -1,0 +1,144 @@
+name: Visual proof shots
+
+on:
+    workflow_call:
+        inputs:
+            product-name:
+                description: 'Product name (Elementor or Elementor Pro)'
+                required: true
+                type: string
+            artifact-name:
+                description: 'Build artifact name from the PR build job'
+                required: true
+                type: string
+            plugin-slug:
+                description: 'Plugin folder slug inside wp-content/plugins'
+                required: false
+                type: string
+                default: 'elementor'
+            install-core-nightly:
+                description: 'Install Elementor Core nightly as dependency plugin (for Pro)'
+                required: false
+                type: boolean
+                default: false
+            license-setup-script:
+                description: 'Optional relative path to a Node script generating query.sql (for Pro E2E license)'
+                required: false
+                type: string
+                default: ''
+            model:
+                description: 'Cursor Agent model'
+                required: false
+                type: string
+                default: ''
+        secrets:
+            CURSOR_APIKEY:
+                required: true
+            E2E_PRO_LICENSE:
+                required: false
+
+permissions:
+    contents: write
+    pull-requests: write
+    actions: read
+
+jobs:
+    shots:
+        name: Visual proof shots
+        if: |
+            startsWith(github.repository, 'elementor/') &&
+            github.event.pull_request.draft == false &&
+            github.event.action != 'labeled' &&
+            github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        steps:
+            - name: Checkout source code
+              uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
+
+            - name: Checkout shared visual-proof action
+              uses: actions/checkout@v6
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .visual-proof-actions
+                  sparse-checkout: |
+                      actions/visual-proof
+                      actions/visual-proof-shots
+                      actions/resolve-core-nightly
+                      actions/publish-nightly-release
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version: 24.15.0
+                  package-manager-cache: false
+
+            - name: Check if capture is needed
+              id: check
+              continue-on-error: true
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GITHUB_REPOSITORY: ${{ github.repository }}
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+              run: bash .visual-proof-actions/actions/visual-proof/check-capture.sh --github-output
+
+            - name: Resolve Core nightly zip
+              if: steps.check.outputs.should_capture == 'true' && inputs.install-core-nightly
+              id: core-release
+              continue-on-error: true
+              uses: ./.visual-proof-actions/actions/resolve-core-nightly
+              with:
+                  core-branch: ${{ github.base_ref }}
+                  token: ${{ secrets.GITHUB_TOKEN }}
+                  zip-path: core-nightly.zip
+
+            - name: Unpack Core nightly
+              if: steps.check.outputs.should_capture == 'true' && inputs.install-core-nightly && steps.core-release.outcome == 'success'
+              id: core-unpack
+              continue-on-error: true
+              run: |
+                  unzip -q core-nightly.zip -d core-unpacked
+                  test -f core-unpacked/elementor/elementor.php
+
+            - name: Download plugin artifact
+              if: steps.check.outputs.should_capture == 'true'
+              id: download-plugin
+              continue-on-error: true
+              uses: actions/download-artifact@v8
+              with:
+                  name: ${{ inputs.artifact-name }}
+                  path: plugin-build
+
+            - name: Generate license seed SQL
+              if: steps.check.outputs.should_capture == 'true' && inputs.license-setup-script != ''
+              id: license-seed
+              continue-on-error: true
+              env:
+                  E2E_PRO_LICENSE: ${{ secrets.E2E_PRO_LICENSE }}
+                  LICENSE_SETUP_SCRIPT: ${{ inputs.license-setup-script }}
+              run: node "$LICENSE_SETUP_SCRIPT"
+
+            - name: Capture ddev visual proof and comment
+              if: >-
+                  steps.check.outputs.should_capture == 'true' &&
+                  steps.download-plugin.outcome == 'success' &&
+                  (!inputs.install-core-nightly || steps.core-unpack.outcome == 'success') &&
+                  (inputs.license-setup-script == '' || steps.license-seed.outcome == 'success')
+              continue-on-error: true
+              uses: ./.visual-proof-actions/actions/visual-proof-shots
+              with:
+                  pr-number: ${{ github.event.pull_request.number }}
+                  head-sha: ${{ github.event.pull_request.head.sha }}
+                  product-name: ${{ inputs.product-name }}
+                  plugin-dir: 'plugin-build'
+                  plugin-slug: ${{ inputs.plugin-slug }}
+                  dependency-plugin-dir: ${{ inputs.install-core-nightly && 'core-unpacked/elementor' || '' }}
+                  dependency-plugin-slug: 'elementor'
+                  seed-sql-file: ${{ inputs.license-setup-script != '' && 'query.sql' || '' }}
+                  cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
+                  model: ${{ inputs.model }}
+                  github-token: ${{ secrets.GITHUB_TOKEN }}

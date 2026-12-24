@@ -1,0 +1,69 @@
+name: Visual proof author
+
+on:
+    workflow_call:
+        inputs:
+            product-name:
+                description: 'Product name (Elementor or Elementor Pro)'
+                required: true
+                type: string
+            model:
+                description: 'Cursor Agent model'
+                required: false
+                type: string
+                default: ''
+            jira-project-keys:
+                description: 'Comma-separated allowlist of Jira project keys'
+                required: false
+                type: string
+                default: 'ED'
+        secrets:
+            CURSOR_APIKEY:
+                required: true
+            JIRA_API_EMAIL:
+                required: false
+            JIRA_API_TOKEN:
+                required: false
+
+permissions:
+    contents: read
+    pull-requests: write
+
+jobs:
+    author:
+        name: Author Visual proof section
+        if: |
+            startsWith(github.repository, 'elementor/') &&
+            github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-22.04
+        timeout-minutes: 8
+        steps:
+            - name: Checkout source code
+              uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+                  ref: ${{ github.event.pull_request.head.sha }}
+
+            - name: Checkout shared visual-proof action
+              uses: actions/checkout@v6
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: .visual-proof-actions
+                  sparse-checkout: |
+                      actions/visual-proof
+                      actions/visual-proof-author
+                  persist-credentials: false
+
+            - name: Author ## Visual proof if missing
+              uses: ./.visual-proof-actions/actions/visual-proof-author
+              with:
+                  pr-number: ${{ github.event.pull_request.number }}
+                  pr-head-sha: ${{ github.event.pull_request.head.sha }}
+                  pr-base-sha: ${{ github.event.pull_request.base.sha }}
+                  product-name: ${{ inputs.product-name }}
+                  cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
+                  model: ${{ inputs.model }}
+                  jira-api-email: ${{ secrets.JIRA_API_EMAIL }}
+                  jira-api-token: ${{ secrets.JIRA_API_TOKEN }}
+                  jira-project-keys: ${{ inputs.jira-project-keys }}

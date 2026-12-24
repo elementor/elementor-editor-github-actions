@@ -24,6 +24,9 @@ require_env() {
 }
 
 cleanup() {
+	if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" && -f "$VISUAL_PROOF_SEED_SQL_FILE" ]]; then
+		rm -f "$VISUAL_PROOF_SEED_SQL_FILE"
+	fi
 	if [[ -d "$DDEV_PROJECT_DIR" ]] && command -v ddev >/dev/null 2>&1; then
 		log "step=cleanup tearing down ddev project"
 		( cd "$DDEV_PROJECT_DIR" && ddev delete -Oy visual-proof >/dev/null 2>&1 ) || true
@@ -37,35 +40,10 @@ require_env PR_NUMBER
 require_env HEAD_SHA
 require_env VISUAL_PROOF_PLUGIN_DIR
 
-parse_visual_proof_section() {
-	gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body | node -e '
-	const { shouldCaptureVisualProof, extractBrokenCaption, buildOverlayCaption } = require(process.argv[1]);
-	const fs = require("fs");
-	const body = fs.readFileSync(0, "utf8");
-	const result = shouldCaptureVisualProof(body);
-	const broken = extractBrokenCaption(result.section);
-	const overlay = buildOverlayCaption(result.section);
-	process.stdout.write(JSON.stringify({ ...result, broken, overlay }));
-	' "${SCRIPT_DIR}/../visual-proof/parse-section.cjs"
-}
-
 log "step=start PR_NUMBER=${PR_NUMBER} HEAD_SHA=${HEAD_SHA} GITHUB_REPOSITORY=${GITHUB_REPOSITORY}"
 
-log "step=parse-section about to read PR body via gh|node"
-DECISION=$(parse_visual_proof_section)
-
-if [[ "$(echo "$DECISION" | jq -r .reason)" == "missing-section" ]]; then
-	log "step=wait-author polling PR body for Visual proof (up to 4 minutes)"
-	for _ in 1 2 3 4 5 6 7 8; do
-		sleep 30
-		DECISION=$(parse_visual_proof_section)
-		REASON=$(echo "$DECISION" | jq -r .reason)
-		log "step=wait-author reason=${REASON}"
-		if [[ "$REASON" != "missing-section" ]]; then
-			break
-		fi
-	done
-fi
+log "step=parse-section about to read PR body via check-capture.sh"
+DECISION=$(bash "${SCRIPT_DIR}/../visual-proof/check-capture.sh")
 
 REASON=$(echo "$DECISION" | jq -r .reason)
 CAPTURE=$(echo "$DECISION" | jq -r .capture)
@@ -90,11 +68,38 @@ if [[ ! -d "$VISUAL_PROOF_PLUGIN_DIR" ]]; then
 fi
 VISUAL_PROOF_PLUGIN_DIR="$(cd "$VISUAL_PROOF_PLUGIN_DIR" && pwd)"
 
+if [[ -n "${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR:-}" ]]; then
+	if [[ ! -d "$VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR" ]]; then
+		if [[ -d "${REPO_ROOT}/${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}" ]]; then
+			VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR="${REPO_ROOT}/${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}"
+		else
+			err "step=dependency-plugin-dir directory not found: ${VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR}"
+			exit 1
+		fi
+	fi
+	VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR="$(cd "$VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR" && pwd)"
+fi
+
+if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+	if [[ ! -f "$VISUAL_PROOF_SEED_SQL_FILE" ]]; then
+		if [[ -f "${REPO_ROOT}/${VISUAL_PROOF_SEED_SQL_FILE}" ]]; then
+			VISUAL_PROOF_SEED_SQL_FILE="${REPO_ROOT}/${VISUAL_PROOF_SEED_SQL_FILE}"
+		else
+			err "step=seed-sql-file file not found: ${VISUAL_PROOF_SEED_SQL_FILE}"
+			exit 1
+		fi
+	fi
+	VISUAL_PROOF_SEED_SQL_FILE="$(cd "$(dirname "$VISUAL_PROOF_SEED_SQL_FILE")" && pwd)/$(basename "$VISUAL_PROOF_SEED_SQL_FILE")"
+fi
+
 mkdir -p "$OUT_DIR"
 printf '%s' "$OVERLAY" > "${OUT_DIR}/overlay.txt"
 echo "$DECISION" | jq -r '.section // empty' > "${OUT_DIR}/section.md"
 
 export VISUAL_PROOF_PLUGIN_DIR
+export VISUAL_PROOF_DEPENDENCY_PLUGIN_DIR
+export VISUAL_PROOF_DEPENDENCY_PLUGIN_SLUG
+export VISUAL_PROOF_SEED_SQL_FILE
 export DDEV_PROJECT_DIR
 export SITE_URL
 export VISUAL_PROOF_OUT_DIR="$OUT_DIR"
@@ -108,8 +113,15 @@ png_count() {
 
 log "step=ddev-up starting ddev WordPress site"
 if ! bash "${SCRIPT_DIR}/ddev-up.sh"; then
+	if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+		rm -f "$VISUAL_PROOF_SEED_SQL_FILE"
+	fi
 	err "step=ddev-up failed"
 	exit 1
+fi
+if [[ -n "${VISUAL_PROOF_SEED_SQL_FILE:-}" ]]; then
+	rm -f "$VISUAL_PROOF_SEED_SQL_FILE"
+	unset VISUAL_PROOF_SEED_SQL_FILE
 fi
 log "step=ddev-up ok url=${SITE_URL}"
 
