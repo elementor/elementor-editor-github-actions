@@ -27,10 +27,15 @@ on:
                 type: string
                 default: ''
             model:
-                description: 'Cursor Agent model'
+                description: 'Deprecated; ignored in favor of visual-proof-model (kept for caller compatibility)'
                 required: false
                 type: string
                 default: ''
+            visual-proof-model:
+                description: 'Cursor Agent model for visual-proof live actor and verifier'
+                required: false
+                type: string
+                default: 'composer-2.5'
         secrets:
             CURSOR_APIKEY:
                 required: true
@@ -140,5 +145,5 @@ jobs:
                   dependency-plugin-slug: 'elementor'
                   seed-sql-file: ${{ inputs.license-setup-script != '' && 'query.sql' || '' }}
                   cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
-                  model: ${{ inputs.model }}
+                  model: ${{ inputs.visual-proof-model }}
                   github-token: ${{ secrets.GITHUB_TOKEN }}
