@@ -55,6 +55,8 @@ jobs:
         steps:
             - name: Checkout source code
               uses: actions/checkout@v6
+              with:
+                  persist-credentials: false
 
             - name: Checkout shared visual-proof action
               uses: actions/checkout@v6
