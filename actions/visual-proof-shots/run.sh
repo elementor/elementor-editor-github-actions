@@ -189,25 +189,30 @@ if [[ -n "$RAW_VIDEO" && -f "$RAW_VIDEO" ]]; then
 				-an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
 				"${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1 || true
 		fi
-
-		if [[ -f "${OUT_DIR}/visual-proof.mp4" ]]; then
-			log "step=ffmpeg generating inline visual-proof.gif"
-			PALETTE=$(mktemp /tmp/vp-palette-XXXXXX.png)
-			if ffmpeg -y -t 25 -i "${OUT_DIR}/visual-proof.mp4" \
-				-vf "fps=6,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
-				"$PALETTE" >/dev/null 2>&1 && \
-				ffmpeg -y -t 25 -i "${OUT_DIR}/visual-proof.mp4" -i "$PALETTE" \
-				-lavfi "fps=6,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
-				"${OUT_DIR}/visual-proof.gif" >/dev/null 2>&1; then
-				log "step=ffmpeg gif ok"
-			else
-				err "step=ffmpeg gif failed (continuing without gif)"
-			fi
-			rm -f "$PALETTE"
-		fi
 	fi
 else
 	log "step=video no raw webm found in ${OUT_DIR}/video-raw"
+fi
+
+GIF_FRAME_SECONDS="${VISUAL_PROOF_GIF_SECONDS:-3}"
+if command -v ffmpeg >/dev/null 2>&1 && [[ "$(png_count)" -gt 0 ]]; then
+	log "step=ffmpeg generating inline visual-proof.gif (${GIF_FRAME_SECONDS}s per screenshot)"
+	CONCAT_LIST=$(mktemp /tmp/vp-concat-XXXXXX.txt)
+	PALETTE=$(mktemp /tmp/vp-palette-XXXXXX.png)
+	while IFS= read -r -d '' png; do
+		printf "file '%s'\nduration %s\n" "$png" "$GIF_FRAME_SECONDS" >> "$CONCAT_LIST"
+	done < <(find "$OUT_DIR" -maxdepth 1 -type f -name '*.png' -print0 | sort -z)
+	if ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" \
+		-vf "fps=1,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
+		"$PALETTE" >/dev/null 2>&1 && \
+		ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" -i "$PALETTE" \
+		-lavfi "fps=1,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
+		-loop 0 "${OUT_DIR}/visual-proof.gif" >/dev/null 2>&1; then
+		log "step=ffmpeg gif ok"
+	else
+		err "step=ffmpeg gif failed (continuing without gif)"
+	fi
+	rm -f "$CONCAT_LIST" "$PALETTE"
 fi
 
 log "step=judge verifying screenshots against Pass/Fail"
