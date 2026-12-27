@@ -46,10 +46,12 @@ if [[ ! -f "$PROMPT_FILE" ]]; then
 fi
 
 VIDEO_RAW_DIR="${OUT_DIR}/video-raw"
-AGENT_WS="${OUT_DIR}/agent-workspace"
+AGENT_WS=$(mktemp -d /tmp/visual-proof-agent-ws-XXXXXX)
 MCP_CONFIG_FILE="${OUT_DIR}/playwright-mcp-config.json"
 
-rm -rf "$VIDEO_RAW_DIR" "$AGENT_WS"
+trap 'rm -rf "$AGENT_WS"' EXIT
+
+rm -rf "$VIDEO_RAW_DIR"
 mkdir -p "$VIDEO_RAW_DIR" "${AGENT_WS}/.cursor"
 
 jq -n \
@@ -107,8 +109,8 @@ EOF
 log "step=mcp-enable enabling playwright MCP server in ${AGENT_WS}"
 (
 	cd "$AGENT_WS"
-	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent mcp enable playwright
-	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent mcp list
+	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --workspace "$AGENT_WS" mcp enable playwright
+	env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --workspace "$AGENT_WS" mcp list || true
 )
 
 log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_URL}"
