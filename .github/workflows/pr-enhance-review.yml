@@ -4,7 +4,7 @@ on:
     workflow_call:
         inputs:
             reviewers:
-                description: 'JSON array of reviewers to run: "critical", "quality" or both. Findings are posted as PR comments, so on a public repo everyone can read them.'
+                description: 'JSON array of reviewers to run: "critical", "quality" or both. On a public repo, security and data findings are removed and never posted.'
                 required: true
                 type: string
             environment:
@@ -76,7 +76,9 @@ jobs:
             PR_NUMBER: ${{ github.event.pull_request.number }}
             PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
             PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+            ENGINE: .pr-review-engine/actions/pr-enhance-review
             SCRIPTS: .pr-review-engine/actions/pr-enhance-review/scripts/pr-review
+            IS_PUBLIC: ${{ !github.event.repository.private }}
         steps:
             - name: Checkout repository
               uses: actions/checkout@v6
@@ -110,7 +112,11 @@ jobs:
 
             - name: Build review prompt
               if: steps.context.outputs.review_mode != 'skip'
-              run: bash "$SCRIPTS/build-review-prompt.sh" --agent "$AGENT" --base-ref "$BASE_REF" --output "$RUNNER_TEMP/prompt.md"
+              run: |
+                  bash "$SCRIPTS/build-review-prompt.sh" --agent "$AGENT" --base-ref "$BASE_REF" --output "$RUNNER_TEMP/prompt.md"
+                  if [ "$IS_PUBLIC" = "true" ]; then
+                    cat "$ENGINE/pr-instructions/public-repo-rules.md" >> "$RUNNER_TEMP/prompt.md"
+                  fi
 
             - name: Install Cursor CLI
               if: steps.context.outputs.review_mode != 'skip'
@@ -166,14 +172,27 @@ jobs:
                   fi
                   REVIEW_CONTEXT="$(cat "$RUNNER_TEMP/context.md")"
                   export REVIEW_CONTEXT
-                  bash "$SCRIPTS/run-review-agent.sh" \
-                    --prompt "$RUNNER_TEMP/prompt.md" \
-                    --model "$REVIEW_MODEL" \
-                    --raw-output "$RUNNER_TEMP/raw-output.txt" \
-                    --result "$RUNNER_TEMP/findings.json" \
-                    --label "Review ($AGENT)" \
-                    --timeout-base 300 \
-                    --timeout-max 600
+                  run_agent() {
+                    bash "$SCRIPTS/run-review-agent.sh" \
+                      --prompt "$RUNNER_TEMP/prompt.md" \
+                      --model "$REVIEW_MODEL" \
+                      --raw-output "$RUNNER_TEMP/raw-output.txt" \
+                      --result "$RUNNER_TEMP/findings.json" \
+                      --label "Review ($AGENT)" \
+                      --timeout-base 300 \
+                      --timeout-max 600
+                  }
+                  if [ "$IS_PUBLIC" = "true" ]; then
+                    # Logs of a public repo are public, and the agent output may describe a vulnerability.
+                    if ! run_agent > "$RUNNER_TEMP/agent.log" 2>&1; then
+                      grep -xE '::error::Review \([a-z-]+\) (timed out after [0-9]+ seconds|agent failed with exit code [0-9]+)' "$RUNNER_TEMP/agent.log" ||
+                        echo "::error::Review ($AGENT) returned no valid result"
+                      exit 1
+                    fi
+                    bash "$ENGINE/scripts/filter-public-findings.sh" "$RUNNER_TEMP/findings.json"
+                  else
+                    run_agent
+                  fi
                   sed -n 's/^duration_seconds=//p' "$GITHUB_OUTPUT" > "$RUNNER_TEMP/duration_seconds"
 
             - name: Upload findings
