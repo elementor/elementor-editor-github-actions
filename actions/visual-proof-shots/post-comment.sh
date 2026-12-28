@@ -260,13 +260,4 @@ else
 	log "Posted visual-proof comment on PR ${PR_NUMBER}"
 fi
 
-has_recapture_label=$(
-	gh_api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --paginate \
-		--jq ".[].name | select(. == \"${RECAPTURE_LABEL}\")" || true
-)
-if [[ -n "$has_recapture_label" ]]; then
-	log "step=label removing ${RECAPTURE_LABEL}"
-	gh_api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/${RECAPTURE_LABEL}" -X DELETE >/dev/null || true
-fi
-
 log "step=done"

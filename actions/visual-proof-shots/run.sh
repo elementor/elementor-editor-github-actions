@@ -153,6 +153,12 @@ if [[ -z "${CURSOR_API_KEY:-}" ]]; then
 	exit 1
 fi
 
+log "step=claim recording the capture attempt on the PR"
+if ! bash "${SCRIPT_DIR}/claim-capture.sh"; then
+	err "step=claim failed; not running the agent"
+	exit 1
+fi
+
 log "step=actor running live browser agent via Playwright MCP"
 if ! bash "${SCRIPT_DIR}/act.sh"; then
 	err "step=actor failed png_count=$(png_count)"
