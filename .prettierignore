@@ -4,3 +4,4 @@
 package-lock.json
 actions/visual-proof*/**
 
+actions/pr-enhance-review/pr-instructions/**
