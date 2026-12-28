@@ -43,7 +43,7 @@ jobs:
 
             - name: Detect release-metadata-only changes
               if: steps.check.outputs.should_skip != 'true'
-              uses: dorny/paths-filter@v4
+              uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
               id: filter
               with:
                   token: ${{ github.token }}
@@ -121,7 +121,7 @@ jobs:
             - name: Login to GCP
               id: gcp-auth
               if: steps.context.outputs.review_mode != 'skip' && vars.GCP_PROJECT_ID != '' && vars.GCP_PROJECT_ID_NUM != ''
-              uses: google-github-actions/auth@v3
+              uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
               with:
                   workload_identity_provider: 'projects/${{ vars.GCP_PROJECT_ID_NUM }}/locations/global/workloadIdentityPools/${{ inputs.environment }}-pool/providers/github-provider'
                   service_account: 'github-actions-sa@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com'
@@ -129,7 +129,7 @@ jobs:
             - name: Read Cursor creds secret
               id: cursor-creds
               if: steps.gcp-auth.outcome == 'success'
-              uses: google-github-actions/get-secretmanager-secrets@v3
+              uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3
               with:
                   secrets: |-
                       cursor-token:${{ vars.GCP_PROJECT_ID }}/app-github-cursor-token
