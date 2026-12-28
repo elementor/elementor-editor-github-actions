@@ -28,6 +28,12 @@ require_env() {
 	fi
 }
 
+fail_with() {
+	if [[ -n "${VISUAL_PROOF_FAILURE_FILE:-}" ]]; then
+		printf '%s\n' "$1" > "$VISUAL_PROOF_FAILURE_FILE"
+	fi
+}
+
 require_env CURSOR_API_KEY
 require_env SITE_URL
 require_env VISUAL_PROOF_SECTION_FILE
@@ -48,6 +54,7 @@ fi
 VIDEO_RAW_DIR="${OUT_DIR}/video-raw"
 AGENT_WS=$(mktemp -d /tmp/visual-proof-agent-ws-XXXXXX)
 MCP_CONFIG_FILE="${OUT_DIR}/playwright-mcp-config.json"
+AGENT_LOG="${AGENT_WS}/agent.log"
 
 trap 'rm -rf "$AGENT_WS"' EXIT
 
@@ -117,19 +124,26 @@ log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_UR
 
 set +e
 if [[ -n "$MODEL" ]]; then
-	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" )
+	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" ) > "$AGENT_LOG" 2>&1
 else
-	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" )
+	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" ) > "$AGENT_LOG" 2>&1
 fi
 AGENT_EXIT=$?
 set -e
+cat "$AGENT_LOG"
 
 if [[ "$AGENT_EXIT" -eq 124 ]]; then
 	err "step=cursor-agent timed out after 8 minutes"
+	fail_with "The browser agent timed out after 8 minutes."
 	exit 1
 fi
 if [[ "$AGENT_EXIT" -ne 0 ]]; then
 	err "step=cursor-agent failed exit=${AGENT_EXIT}"
+	if grep -qi 'usage limit' "$AGENT_LOG"; then
+		fail_with "The Cursor account reached its usage limit."
+	else
+		fail_with "The browser agent exited with code ${AGENT_EXIT}."
+	fi
 	exit "$AGENT_EXIT"
 fi
 
@@ -137,6 +151,7 @@ COUNT="$(png_count)"
 log "step=verify png_count=${COUNT}"
 if [[ "$COUNT" -eq 0 ]]; then
 	err "live browser actor produced no PNGs"
+	fail_with "The browser agent finished without saving screenshots."
 	exit 1
 fi
 

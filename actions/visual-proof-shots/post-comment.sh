@@ -6,6 +6,7 @@ set -euo pipefail
 ARTIFACTS_DIR="${VISUAL_PROOF_OUT_DIR:-visual-proof-shots}"
 MARKER="<!-- visual-proof-ci -->"
 ASSETS_BRANCH="ci/visual-proof-assets"
+RECAPTURE_LABEL="recapture-visual-proof"
 MAX_SHOTS="${VISUAL_PROOF_MAX_SHOTS:-6}"
 MAX_GIF_BYTES="${VISUAL_PROOF_MAX_GIF_BYTES:-15000000}"
 MAX_VIDEO_BYTES="${VISUAL_PROOF_MAX_VIDEO_BYTES:-40000000}"
@@ -236,6 +237,8 @@ if ! commit_staged_blobs; then
 fi
 
 COMMENT_SECTIONS+=("_Also on the [workflow run](${run_url})._")
+COMMENT_SECTIONS+=("")
+COMMENT_SECTIONS+=("_Captured once per PR. To capture again, add the \`${RECAPTURE_LABEL}\` label, then push or re-run this job._")
 
 COMMENT_BODY=$(printf '%s\n' "${COMMENT_SECTIONS[@]}")
 

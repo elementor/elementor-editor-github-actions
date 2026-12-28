@@ -106,6 +106,7 @@ export VISUAL_PROOF_OUT_DIR="$OUT_DIR"
 export VISUAL_PROOF_BROKEN="$BROKEN"
 export VISUAL_PROOF_OVERLAY_FILE="${OUT_DIR}/overlay.txt"
 export VISUAL_PROOF_SECTION_FILE="${OUT_DIR}/section.md"
+export VISUAL_PROOF_FAILURE_FILE="${OUT_DIR}/failure.txt"
 
 png_count() {
 	find "$OUT_DIR" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l | tr -d ' '
@@ -153,75 +154,23 @@ if [[ -z "${CURSOR_API_KEY:-}" ]]; then
 	exit 1
 fi
 
+log "step=claim recording the capture attempt on the PR"
+if ! bash "${SCRIPT_DIR}/claim-capture.sh"; then
+	err "step=claim failed; not running the agent"
+	exit 1
+fi
+
 log "step=actor running live browser agent via Playwright MCP"
 if ! bash "${SCRIPT_DIR}/act.sh"; then
 	err "step=actor failed png_count=$(png_count)"
 	if [[ "$(png_count)" -eq 0 ]]; then
+		bash "${SCRIPT_DIR}/report-failure.sh" || err "step=report-failure failed"
 		exit 1
 	fi
 fi
 log "step=actor done png_count=$(png_count)"
 
-RAW_VIDEO=$(node -e '
-const fs = require("fs");
-const path = require("path");
-const dir = process.argv[1];
-if (!fs.existsSync(dir)) process.exit(0);
-const files = fs.readdirSync(dir)
-	.filter((f) => f.endsWith(".webm"))
-	.map((f) => { const p = path.join(dir, f); return { p, size: fs.statSync(p).size }; })
-	.sort((a, b) => b.size - a.size);
-if (files.length) process.stdout.write(files[0].p);
-' "${OUT_DIR}/video-raw" 2>/dev/null || true)
-if [[ -n "$RAW_VIDEO" && -f "$RAW_VIDEO" ]]; then
-	cp "$RAW_VIDEO" "${OUT_DIR}/visual-proof-raw.webm"
-	log "step=video found raw recording $(basename "$RAW_VIDEO")"
-	if command -v ffmpeg >/dev/null 2>&1; then
-		log "step=ffmpeg trimming frozen frames to visual-proof.mp4"
-		if ffmpeg -y -i "${OUT_DIR}/visual-proof-raw.webm" \
-			-vf "mpdecimate=hi=64*12:lo=64*5:frac=0.33,setpts=N/FRAME_RATE/TB" \
-			-an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
-			"${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1; then
-			log "step=ffmpeg mp4 ok"
-		else
-			err "step=ffmpeg trim failed; falling back to plain transcode"
-			ffmpeg -y -i "${OUT_DIR}/visual-proof-raw.webm" \
-				-an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
-				"${OUT_DIR}/visual-proof.mp4" >/dev/null 2>&1 || true
-		fi
-	fi
-else
-	log "step=video no raw webm found in ${OUT_DIR}/video-raw"
-fi
-
-GIF_FRAME_SECONDS="${VISUAL_PROOF_GIF_SECONDS:-3}"
-if command -v ffmpeg >/dev/null 2>&1 && [[ "$(png_count)" -gt 0 ]]; then
-	log "step=ffmpeg generating inline visual-proof.gif (${GIF_FRAME_SECONDS}s per screenshot)"
-	CONCAT_LIST=$(mktemp /tmp/vp-concat-XXXXXX.txt)
-	PALETTE=$(mktemp /tmp/vp-palette-XXXXXX.png)
-	last_png=""
-	while IFS= read -r -d '' png; do
-		printf "file '%s'\nduration %s\n" "$png" "$GIF_FRAME_SECONDS" >> "$CONCAT_LIST"
-		last_png="$png"
-	done < <(find "$OUT_DIR" -maxdepth 1 -type f -name '*.png' -print0 | sort -z)
-	if [[ -n "$last_png" ]]; then
-		printf "file '%s'\n" "$last_png" >> "$CONCAT_LIST"
-	fi
-
-	gif_limit=$(( $(png_count) * GIF_FRAME_SECONDS ))
-
-	if ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" \
-		-vf "fps=1,scale=960:-1:flags=lanczos,palettegen=stats_mode=diff" \
-		"$PALETTE" && \
-		ffmpeg -y -f concat -safe 0 -i "$CONCAT_LIST" -i "$PALETTE" \
-		-lavfi "fps=1,scale=960:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3" \
-		-loop 0 -t "$gif_limit" "${OUT_DIR}/visual-proof.gif"; then
-		log "step=ffmpeg gif ok"
-	else
-		err "step=ffmpeg gif failed (continuing without gif)"
-	fi
-	rm -f "$CONCAT_LIST" "$PALETTE"
-fi
+bash "${SCRIPT_DIR}/render-media.sh" || err "step=render-media failed (continuing with screenshots only)"
 
 log "step=judge verifying screenshots against Pass/Fail"
 bash "${SCRIPT_DIR}/judge.sh" || true

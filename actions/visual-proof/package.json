@@ -1,0 +1,9 @@
+{
+	"name": "@elementor/visual-proof",
+	"author": "Elementor Team",
+	"license": "GPL-3.0-or-later",
+	"private": true,
+	"scripts": {
+		"test": "node parse-section.cjs --test && bash check-capture.test.sh"
+	}
+}

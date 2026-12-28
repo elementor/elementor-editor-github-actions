@@ -5,6 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 POLL_MAX_ATTEMPTS=8
 POLL_INTERVAL_SECONDS=30
 WRITE_GITHUB_OUTPUT=false
+COMMENT_MARKER="<!-- visual-proof-ci -->"
+COMMENT_AUTHOR="github-actions[bot]"
+RECAPTURE_LABEL="recapture-visual-proof"
 
 if [[ "${1:-}" == "--github-output" ]]; then
 	WRITE_GITHUB_OUTPUT=true
@@ -22,7 +25,27 @@ parse_section() {
 	' "${SCRIPT_DIR}/parse-section.cjs"
 }
 
-DECISION=$(parse_section)
+find_capture_comments() {
+	gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
+		--jq ".[] | select(.user.login == \"${COMMENT_AUTHOR}\" and (.body | contains(\"${COMMENT_MARKER}\"))) | .id"
+}
+
+find_recapture_label() {
+	gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels \
+		--jq ".labels[].name | select(. == \"${RECAPTURE_LABEL}\")"
+}
+
+CAPTURE_COMMENTS=$(find_capture_comments)
+RECAPTURE_REQUESTED=""
+if [[ -n "$CAPTURE_COMMENTS" ]]; then
+	RECAPTURE_REQUESTED=$(find_recapture_label)
+fi
+
+if [[ -n "$CAPTURE_COMMENTS" && -z "$RECAPTURE_REQUESTED" ]]; then
+	DECISION='{"capture":false,"reason":"already-captured"}'
+else
+	DECISION=$(parse_section)
+fi
 REASON=$(echo "$DECISION" | jq -r .reason)
 
 if [[ "$REASON" == "missing-section" ]]; then
