@@ -57,19 +57,20 @@ run() {
 	set +e
 	env PATH="$WORK/bin:$PATH" GITHUB_OUTPUT="$WORK/output" GITHUB_REPOSITORY=elementor/elementor PR_NUMBER=1 \
 		STUB_COMMENTS="$1" STUB_PR="$2" STUB_API_FAILS="${3:-}" bash "$SCRIPT" --github-output > /dev/null 2>&1
+	local code=$?
 	set -e
-	cat "$WORK/output"
+	echo "exit=${code} $(cat "$WORK/output")"
 }
 
 echo "capture decision"
 
-assert_equals "should_capture=true" "$(run '[]' "$PR_PLAIN")" "captures when there is no earlier capture"
-assert_equals "should_capture=false" "$(run "$BOT_COMMENT" "$PR_PLAIN")" "skips when a capture was already posted"
-assert_equals "should_capture=true" "$(run "$BOT_COMMENT" "$PR_RECAPTURE")" "captures again when the label is set"
-assert_equals "should_capture=true" "$(run "$USER_COMMENT" "$PR_PLAIN")" "ignores the marker in a user comment"
-assert_equals "should_capture=true" "$(run "$OTHER_BOT_COMMENT" "$PR_PLAIN")" "ignores other bot comments"
-assert_equals "should_capture=false" "$(run "$BOT_COMMENT" "$PR_SKIP_RECAPTURE")" "keeps #skip_proof when the label is set"
-assert_equals "" "$(run '[]' "$PR_PLAIN" true)" "does not capture when comments cannot be read"
+assert_equals "exit=0 should_capture=true" "$(run '[]' "$PR_PLAIN")" "captures when there is no earlier capture"
+assert_equals "exit=0 should_capture=false" "$(run "$BOT_COMMENT" "$PR_PLAIN")" "skips when a capture was already posted"
+assert_equals "exit=0 should_capture=true" "$(run "$BOT_COMMENT" "$PR_RECAPTURE")" "captures again when the label is set"
+assert_equals "exit=0 should_capture=true" "$(run "$USER_COMMENT" "$PR_PLAIN")" "ignores the marker in a user comment"
+assert_equals "exit=0 should_capture=true" "$(run "$OTHER_BOT_COMMENT" "$PR_PLAIN")" "ignores other bot comments"
+assert_equals "exit=0 should_capture=false" "$(run "$BOT_COMMENT" "$PR_SKIP_RECAPTURE")" "keeps #skip_proof when the label is set"
+assert_equals "exit=1 " "$(run '[]' "$PR_PLAIN" true)" "does not capture when comments cannot be read"
 
 echo ""
 echo "Tests run: ${TESTS_RUN}, failures: ${FAILURES}"

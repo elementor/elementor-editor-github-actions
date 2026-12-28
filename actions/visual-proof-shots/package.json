@@ -4,6 +4,6 @@
 	"license": "GPL-3.0-or-later",
 	"private": true,
 	"scripts": {
-		"test": "bash claim-capture.test.sh"
+		"test": "bash claim-capture.test.sh && bash report-failure.test.sh"
 	}
 }

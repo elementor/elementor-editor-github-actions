@@ -36,7 +36,10 @@ find_recapture_label() {
 }
 
 CAPTURE_COMMENTS=$(find_capture_comments)
-RECAPTURE_REQUESTED=$(find_recapture_label)
+RECAPTURE_REQUESTED=""
+if [[ -n "$CAPTURE_COMMENTS" ]]; then
+	RECAPTURE_REQUESTED=$(find_recapture_label)
+fi
 
 if [[ -n "$CAPTURE_COMMENTS" && -z "$RECAPTURE_REQUESTED" ]]; then
 	DECISION='{"capture":false,"reason":"already-captured"}'
