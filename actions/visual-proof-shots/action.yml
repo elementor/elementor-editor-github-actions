@@ -43,7 +43,15 @@ inputs:
         description: 'Cursor Agent API key for the live browser agent and verifier'
         required: true
     model:
-        description: 'Cursor Agent model'
+        description: 'Cursor Agent model for the live browser agent'
+        required: false
+        default: ''
+    judge-model:
+        description: 'Cursor Agent model for the screenshot verifier. Empty uses `model`'
+        required: false
+        default: ''
+    ab-model:
+        description: 'Model tested against `model` for the live browser agent on even PR numbers. Empty turns the test off'
         required: false
         default: ''
     github-token:
@@ -110,6 +118,8 @@ runs:
               PR_NUMBER: ${{ inputs.pr-number }}
               HEAD_SHA: ${{ inputs.head-sha }}
               PR_REVIEW_MODEL: ${{ inputs.model }}
+              VISUAL_PROOF_JUDGE_MODEL: ${{ inputs.judge-model }}
+              VISUAL_PROOF_AB_MODEL: ${{ inputs.ab-model }}
               PRODUCT_NAME: ${{ inputs.product-name }}
               VISUAL_PROOF_PLUGIN_DIR: ${{ inputs.plugin-dir }}
               VISUAL_PROOF_PLUGIN_SLUG: ${{ inputs.plugin-slug }}

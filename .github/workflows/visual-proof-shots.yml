@@ -32,10 +32,20 @@ on:
                 type: string
                 default: ''
             visual-proof-model:
-                description: 'Cursor Agent model for visual-proof live actor and verifier'
+                description: 'Cursor Agent model for the visual-proof live actor'
                 required: false
                 type: string
                 default: 'composer-2.5'
+            visual-proof-judge-model:
+                description: 'Cursor Agent model for the visual-proof screenshot verifier'
+                required: false
+                type: string
+                default: 'claude-haiku-5-5-medium'
+            visual-proof-ab-model:
+                description: 'Model tested against visual-proof-model for the live actor on even PR numbers. Empty turns the test off'
+                required: false
+                type: string
+                default: 'claude-haiku-5-5-medium'
         secrets:
             CURSOR_APIKEY:
                 required: true
@@ -146,4 +156,6 @@ jobs:
                   seed-sql-file: ${{ inputs.license-setup-script != '' && 'query.sql' || '' }}
                   cursor-api-key: ${{ secrets.CURSOR_APIKEY }}
                   model: ${{ inputs.visual-proof-model }}
+                  judge-model: ${{ inputs.visual-proof-judge-model }}
+                  ab-model: ${{ inputs.visual-proof-ab-model }}
                   github-token: ${{ secrets.GITHUB_TOKEN }}
