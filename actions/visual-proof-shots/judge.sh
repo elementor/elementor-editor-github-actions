@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${VISUAL_PROOF_OUT_DIR:-visual-proof-shots}"
 SECTION_FILE="${VISUAL_PROOF_SECTION_FILE:-}"
 VERDICT_FILE="${OUT_DIR}/verdict.json"
+# shellcheck source=agent-output.sh
+source "${SCRIPT_DIR}/agent-output.sh"
 
 log() {
 	echo "[visual-proof:judge] $*"
@@ -41,6 +43,7 @@ fi
 PROMPT=$(cat "${SCRIPT_DIR}/judge-prompt.md")
 SECTION=$(cat "$SECTION_FILE")
 MODEL="${PR_REVIEW_MODEL:-}"
+JUDGE_MODEL="${VISUAL_PROOF_JUDGE_MODEL:-$MODEL}"
 
 DYNAMIC_CONTEXT=$(cat << EOF
 ## Visual proof section
@@ -51,24 +54,38 @@ ${PNG_LIST}
 EOF
 )
 
-log "step=cursor-agent verifying screenshots model=${MODEL:-default}"
-
 RAW_OUT=$(mktemp)
-set +e
-if [[ -n "$MODEL" ]]; then
-	timeout 180 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --mode=plan --trust --workspace "$OUT_DIR" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
-else
-	timeout 180 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --mode=plan --trust --workspace "$OUT_DIR" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1
+RESULT_FILE=$(mktemp)
+trap 'rm -f "$RAW_OUT" "$RESULT_FILE"' EXIT
+
+run_judge() {
+	local model="$1" exit_code=0
+	local args=(--mode=plan --trust --workspace "$OUT_DIR" --output-format=stream-json)
+	if [[ -n "$model" ]]; then
+		args+=(--model "$model")
+	fi
+	log "step=cursor-agent verifying screenshots model=${model:-default}"
+	timeout 180 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent "${args[@]}" --print "$PROMPT" "$DYNAMIC_CONTEXT" > "$RAW_OUT" 2>&1 || exit_code=$?
+	report_agent_usage judge "$model" "$RAW_OUT"
+	return "$exit_code"
+}
+
+EXIT_CODE=0
+run_judge "$JUDGE_MODEL" || EXIT_CODE=$?
+if [[ "$EXIT_CODE" -ne 0 && "$JUDGE_MODEL" != "$MODEL" ]]; then
+	err "step=cursor-agent failed model=${JUDGE_MODEL} exit=${EXIT_CODE}; retrying with ${MODEL:-default}"
+	EXIT_CODE=0
+	run_judge "$MODEL" || EXIT_CODE=$?
 fi
-EXIT_CODE=$?
-set -e
 
 if [[ "$EXIT_CODE" -ne 0 ]]; then
 	err "step=cursor-agent failed exit=${EXIT_CODE}"
-	rm -f "$RAW_OUT"
+	agent_errors "$RAW_OUT" >&2
 	write_fallback "Verifier agent failed (exit ${EXIT_CODE})."
 	exit 0
 fi
+
+agent_result "$RAW_OUT" > "$RESULT_FILE"
 
 PARSED=$(node -e '
 const fs = require("fs");
@@ -86,9 +103,7 @@ if (!allowed.has(verdict)) {
 }
 const reason = String(obj.reason || "").trim() || "No reason provided.";
 process.stdout.write(JSON.stringify({ verdict, reason }));
-' "$RAW_OUT" 2>/dev/null || true)
-
-rm -f "$RAW_OUT"
+' "$RESULT_FILE" 2>/dev/null || true)
 
 if [[ -n "$PARSED" ]]; then
 	printf '%s\n' "$PARSED" > "$VERDICT_FILE"

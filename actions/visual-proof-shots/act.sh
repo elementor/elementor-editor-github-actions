@@ -7,6 +7,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${VISUAL_PROOF_OUT_DIR:-visual-proof-shots}"
+# shellcheck source=agent-output.sh
+source "${SCRIPT_DIR}/agent-output.sh"
 
 log() {
 	echo "[visual-proof:actor] $*"
@@ -100,6 +102,10 @@ jq -n \
 PROMPT=$(cat "$PROMPT_FILE")
 SECTION=$(cat "$VISUAL_PROOF_SECTION_FILE")
 MODEL="${PR_REVIEW_MODEL:-}"
+# Split by PR number so a recapture of the same PR stays on the same model.
+if [[ -n "${VISUAL_PROOF_AB_MODEL:-}" && "${PR_NUMBER:-}" =~ [02468]$ ]]; then
+	MODEL="$VISUAL_PROOF_AB_MODEL"
+fi
 
 DYNAMIC_CONTEXT=$(cat << EOF
 ## Runtime
@@ -122,15 +128,18 @@ log "step=mcp-enable enabling playwright MCP server in ${AGENT_WS}"
 
 log "step=cursor-agent live browser actor model=${MODEL:-default} site=${SITE_URL}"
 
-set +e
+AGENT_ARGS=(--force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=stream-json)
 if [[ -n "$MODEL" ]]; then
-	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --model "$MODEL" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" ) > "$AGENT_LOG" 2>&1
-else
-	( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent --force --approve-mcps --trust --workspace "$AGENT_WS" --output-format=text --print "$PROMPT" "$DYNAMIC_CONTEXT" ) > "$AGENT_LOG" 2>&1
+	AGENT_ARGS+=(--model "$MODEL")
 fi
+
+set +e
+( cd "$AGENT_WS" && timeout 480 env -u GH_TOKEN -u GITHUB_TOKEN cursor-agent "${AGENT_ARGS[@]}" --print "$PROMPT" "$DYNAMIC_CONTEXT" ) > "$AGENT_LOG" 2>&1
 AGENT_EXIT=$?
 set -e
-cat "$AGENT_LOG"
+agent_errors "$AGENT_LOG"
+agent_result "$AGENT_LOG"
+report_agent_usage actor "$MODEL" "$AGENT_LOG"
 
 if [[ "$AGENT_EXIT" -eq 124 ]]; then
 	err "step=cursor-agent timed out after 8 minutes"
